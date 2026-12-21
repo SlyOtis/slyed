@@ -18,7 +18,6 @@ The monitor, the status line, the menu bar tray, the desktop widget, the account
 - A Swift 6 toolchain, from Xcode or the command line tools
 - [just](https://github.com/casey/just) and `pnpm`
 - A code signing certificate named `slyed` in the login keychain; a self signed one made in Keychain Access is enough, and it keeps the permissions macOS grants across rebuilds
-- SSH access to GitHub on the first build, which fetches [slycore](https://github.com/SlyOtis/slycore) and the tree-sitter grammars
 - `git`, and `claude` for the Claude Code plugins
 
 ## Install
@@ -59,14 +58,15 @@ The version lives in `editor/package.json`.
 | `Sources/Core` | the `slyed` commands: tasks, memory, index and graph, review, guard, warp, install and the rest |
 | `Sources/slyed` | the cli |
 | `Sources/slyedapp` | Slyed.app: the editor, the pages, the warp and changes overlays |
-| `Tests/CoreTests`, `Tests/ChangelogFixtures` | the tests and their fixtures |
+| `Sources/Store`, `Sources/Kit`, `Sources/Chrome` | the store, the base and the window chrome |
+| `Tests/CoreTests`, `Tests/KitTests`, `Tests/ChangelogFixtures` | the tests and their fixtures |
 | `editor/` | the editor's web assets, its language server catalogue and the logo |
 | `warp.html` | the warp overlay |
 | `skills/` | the skills the `slyed` plugin carries |
 | `apps/slyed/` | the product page |
 | `DESIGN.md` | the design system |
 
-The store, the base and the window chrome are the `Store`, `Kit` and `Chrome` products of [slycore](https://github.com/SlyOtis/slycore), a tagged dependency in `Package.swift` shared with slycbar.
+The store, the base and the window chrome are this repo's own targets `Store`, `Kit` and `Chrome` under `Sources/`, declared in `Package.swift`. slycbar carries its own copy; the two share no code.
 
 ## License and credit
 
