@@ -3,7 +3,7 @@ import Kit
 import Store
 
 public enum Core {
-	static let usage = "usage: slyed edit <path> [line] [end]|changes <path> [display]|warp [email] [display]|review <id|-> [status|wait [seconds]|verify|put]|mcp|compare <path> <path>|server <path> [install]|settings [key [value]]|tasks <command>|agents prompt <agent> <text>|continue|memory <command>|ask <question> [--kind k,k] [--top n] [--json]|changelog [<range>|<command>]|design [<command>]|scout [<command>]|pulls [<command>]|project [<command>]|index <command>|graphs [<terms>]|code selector <selector>|graph <command>|box <command>|loop <command>|store start|stop|status [--json]|migrate|evaluate [<command>]|plugin install [--claude] [--codex] [--gemini] [--opencode] [--desktop] [--chatgpt] [--antigravity] [--cursor]|plugin status|install [--cutover]|guard [sizes|registry|pr <body-file> [--title text]]|improve [--since <days>] [--plan]|improve history [<run>]|compress wrap -- <command>|compress get <id>|compress stats|compress discover [--since days] [dir]"
+	static let usage = "usage: slyed edit <path> [line] [end]|changes <path> [display]|warp [email] [display]|review <id|-> [status|wait [seconds]|verify|put]|mcp|compare <path> <path>|server <path> [install]|settings [key [value]]|tasks <command>|agents prompt <agent> <text>|continue|memory <command>|ask <question> [--kind k,k] [--top n] [--json]|changelog [<range>|<command>]|design [<command>]|scout [<command>]|pulls [<command>]|project [<command>]|index <command>|graphs [<terms>]|code selector <selector>|graph <command>|box <command>|loop <command>|store start|stop|status [--json]|migrate|evaluate [<command>]|plugin install [--claude] [--codex] [--gemini] [--opencode] [--desktop] [--chatgpt] [--antigravity] [--cursor]|plugin status|install|uninstall|pack <dir>|guard [sizes|registry|pr <body-file> [--title text]]|improve [--since <days>] [--plan]|improve history [<run>]|compress wrap -- <command>|compress get <id>|compress stats|compress discover [--since days] [dir]"
 
 	public static func reading(_ store: Store) {
 		Index.opening = { Tools.take($0, []) }
@@ -46,7 +46,9 @@ public enum Core {
 		case "improve": Improve.run(rest)
 		case "guard": Guard.run(rest)
 		case "compress": Compress.run(rest)
-		case "install": rest.allSatisfy({ $0 == "--cutover" }) ? Install.install(cutover: rest.contains("--cutover")) : Base.fail(usage, 2)
+		case "install": rest.isEmpty ? Install.install() : Base.fail(usage, 2)
+		case "uninstall": rest.isEmpty ? Install.uninstall() : Base.fail(usage, 2)
+		case "pack": rest.count == 1 ? Install.pack(rest[0]) : Base.fail(usage, 2)
 		case "help", "--help", "-h": { () -> Int32 in Base.say(usage); return 0 }()
 		default: Base.fail(usage, 2)
 		}

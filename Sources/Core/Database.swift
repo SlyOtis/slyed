@@ -60,6 +60,7 @@ enum Database {
 		}
 		guard Cluster.installed else { return Base.fail("store: PostgreSQL 18 is not at \(Cluster.prefix), brew install postgresql@18 pgvector") }
 		guard fm.fileExists(atPath: path) else {
+			try? fm.createDirectory(atPath: home, withIntermediateDirectories: true)
 			Base.write(Cluster(home).mark, "postgres\n")
 			Base.say("store: \(path) does not exist, the store is PostgreSQL at \(home)")
 			return 0
