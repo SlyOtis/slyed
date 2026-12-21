@@ -66,7 +66,7 @@ The version lives in `editor/package.json`. `slyed pack <dir>` builds a release 
 
 ## Release
 
-`just deploy` bumps `editor/package.json`, tags and publishes a GitHub release. `.github/workflows/release.yml` then packs `Slyed.app` on macos-15 with pnpm and node, uploads `slyed-<version>-arm64.zip` to the release, and writes `Casks/slyed.rb` into the public tap [SlyOtis/homebrew-slytech](https://github.com/SlyOtis/homebrew-slytech) with the secret `TAP_DEPLOY_KEY`. The cask's source is `packaging/homebrew/Casks/slyed.rb`.
+`just deploy` bumps `editor/package.json`, tags and publishes a GitHub release with sbump, then runs `bash packaging/release.sh` on this Mac. The script builds the app with `slyed pack` into `.build/dist`, zips it, uploads `slyed-<version>-arm64.zip` to the release with `gh release upload`, and writes `Casks/slyed.rb` with the version and sha256 into the public tap [SlyOtis/homebrew-slytech](https://github.com/SlyOtis/homebrew-slytech) over your own git access. The cask's source is `packaging/homebrew/Casks/slyed.rb`.
 
 ## Layout
 
