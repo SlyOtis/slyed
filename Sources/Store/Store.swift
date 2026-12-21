@@ -2720,7 +2720,7 @@ public final class Store {
 		return home
 	}
 
-	static func schema(_ path: String) -> String {
+	public static func schema(_ path: String) -> String {
 		var hash: UInt64 = 14695981039346656037
 		for byte in resolved(path).utf8 {
 			hash = (hash ^ UInt64(byte)) &* 1099511628211
