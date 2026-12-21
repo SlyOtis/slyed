@@ -2,35 +2,40 @@ import Foundation
 
 public struct Cluster {
 	public static let prefix = "/opt/homebrew/opt/postgresql@18"
-	public static let port = 5439
-	public static let user = "slycbar"
-	public static let database = "slycbar"
+	public static let port = 5440
+	public static let user = "slyed"
+	public static let database = "slyed"
 
 	public let home: String
 	public let database: String
 	public let socket: String
+	public let port: Int
+	public let user: String
 
-	public init(_ named: String) {
+	/// A cluster at `named`, a folder with an optional `#database`; Slyed's own port and user unless another owner's cluster is named.
+	public init(_ named: String, port: Int = Cluster.port, user: String = Cluster.user) {
 		let parts = named.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
 		home = parts[0]
+		self.port = port
+		self.user = user
 		database = parts.count > 1 && !parts[1].isEmpty ? parts[1] : Cluster.database
 		let near = home + "/s"
 		var hash: UInt64 = 14695981039346656037
 		for byte in home.utf8 {
 			hash = (hash ^ UInt64(byte)) &* 1099511628211
 		}
-		socket = (near + "/.s.PGSQL.\(Cluster.port)").utf8.count <= 103 ? near : "/tmp/slycbar-" + String(hash >> 32, radix: 16)
+		socket = (near + "/.s.PGSQL.\(port)").utf8.count <= 103 ? near : "/tmp/slyed-" + String(hash >> 32, radix: 16)
 	}
 
 	public var data: String { home + "/data" }
 	public var log: String { home + "/postgres.log" }
 	public var mark: String { home + "/store" }
 	public var owner: String { socket + (database == Cluster.database ? "/owner" : "/owner-" + database) }
-	public var info: String { "host=\(socket) port=\(Cluster.port) user=\(Cluster.user) dbname=\(database) connect_timeout=5 options='-c client_min_messages=warning -c TimeZone=UTC'" }
+	public var info: String { "host=\(socket) port=\(port) user=\(user) dbname=\(database) connect_timeout=5 options='-c client_min_messages=warning -c TimeZone=UTC'" }
 	public static var installed: Bool { FileManager.default.isExecutableFile(atPath: prefix + "/bin/initdb") }
 	public var created: Bool { FileManager.default.fileExists(atPath: data + "/PG_VERSION") }
 	public var held: Bool { FileManager.default.fileExists(atPath: home + "/stopped") }
-	public var ready: Bool { Cluster.run("pg_isready", ["-h", socket, "-p", String(Cluster.port), "-U", Cluster.user, "-d", Cluster.database]).code == 0 }
+	public var ready: Bool { Cluster.run("pg_isready", ["-h", socket, "-p", String(port), "-U", user, "-d", database]).code == 0 }
 
 	public func hold(_ stopped: Bool) {
 		if stopped {
@@ -56,9 +61,9 @@ public struct Cluster {
 		}
 		if ready { return true }
 		if !created {
-			let made = Cluster.run("initdb", ["-D", data, "-U", Cluster.user, "--auth-local=trust", "--auth-host=reject", "-E", "UTF8", "--locale-provider=builtin", "--locale=C.UTF-8"])
+			let made = Cluster.run("initdb", ["-D", data, "-U", user, "--auth-local=trust", "--auth-host=reject", "-E", "UTF8", "--locale-provider=builtin", "--locale=C.UTF-8"])
 			guard made.code == 0 else { return false }
-			let conf = "\nlisten_addresses = ''\nport = \(Cluster.port)\nunix_socket_directories = '\(socket)'\nunix_socket_permissions = 0700\nmax_connections = 200\n"
+			let conf = "\nlisten_addresses = ''\nport = \(port)\nunix_socket_directories = '\(socket)'\nunix_socket_permissions = 0700\nmax_connections = 200\n"
 			guard let handle = FileHandle(forWritingAtPath: data + "/postgresql.conf") else { return false }
 			handle.seekToEndOfFile()
 			handle.write(Data(conf.utf8))

@@ -85,7 +85,7 @@ private func awaited(_ what: () -> Bool) -> Bool {
 		#expect(cluster.start())
 		#expect(cluster.created && cluster.ready)
 		#expect(cluster.socket.utf8.count + 14 <= 103)
-		#expect(FileManager.default.fileExists(atPath: cluster.socket + "/.s.PGSQL.\(Cluster.port)"))
+		#expect(FileManager.default.fileExists(atPath: cluster.socket + "/.s.PGSQL.\(cluster.port)"))
 		let conf = try String(contentsOfFile: cluster.data + "/postgresql.conf", encoding: .utf8)
 		#expect(conf.contains("listen_addresses = ''"))
 		let running = Database.status(home)
