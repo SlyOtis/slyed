@@ -565,7 +565,8 @@ private func stored(_ x: Served) -> Store? {
 	let said = Base.parse(x.hook(["hook_event_name": "SessionStart", "session_id": "s1", "cwd": x.checkout]).out)
 	let text = (said?["hookSpecificOutput"] as? Json)?["additionalContext"] as? String ?? ""
 	#expect(text.contains("Put one question to the user with the AskUserQuestion tool"))
-	#expect(text.contains("Which parts of Slyed are on in " + x.checkout))
+	#expect(text.contains("Turn Slyed on in " + x.checkout + "?"))
+	#expect(text.contains("On Yes, put a second question the same way: \"Which parts of Slyed are on in " + x.checkout))
 	#expect(text.contains("slyed project on --parts <the parts picked, lowercase, separated by commas> --root " + x.checkout))
 	#expect(text.contains("slyed project off --root " + x.checkout))
 	#expect(text.contains("never edit .claude/settings.local.json yourself"))
