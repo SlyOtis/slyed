@@ -221,7 +221,7 @@ public final class GraphStore {
 		"""
 
 	public static var agent: String {
-		ProcessInfo.processInfo.environment["SLYCBAR_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? "session"
+		ProcessInfo.processInfo.environment["SLYED_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? "session"
 	}
 
 	public static let relational = ["parent": "task", "depends": "task", "relations": "task", "session": "session", "review": "review", "commits": "commit", "images": "image", "repos": "repo", "assignee": "person"]

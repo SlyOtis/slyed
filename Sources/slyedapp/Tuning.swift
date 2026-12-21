@@ -47,7 +47,7 @@ struct Tuning: View {
 		"workers": ("Worker limit", "how many task workers slyed tasks run keeps going at once"),
 		"idle.ask": ("Idle check", "minutes an idle session waits before Slyed asks if it still waits, is in use or is done"),
 		"context.compact": ("Compact at", "tokens at which a session is told to compact"), "context.clear": ("Clear at", "tokens at which an idle session on a task board is told to clear"),
-		"claude.program": ("Claude command", "the program slyed runs for plans, workers and the judge, SLYCBAR_CLAUDE wins when it is set"),
+		"claude.program": ("Claude command", "the program slyed runs for plans, workers and the judge, SLYED_CLAUDE wins when it is set"),
 		"model.judge": ("Judge model", "the model that judges what memory keeps, MEMORY_JUDGE_MODEL wins when it is set"),
 		"model.planner": ("Planner model", "the rungs of the planner, " + ladder),
 		"model.lead": ("Lead model", "the rungs of the project lead, " + ladder),

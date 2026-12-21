@@ -150,7 +150,7 @@ enum Guard {
 	}
 
 	static func working(_ input: Json) -> Bool {
-		if !(Base.env["SLYCBAR_AGENT"] ?? "").isEmpty { return true }
+		if !(Base.env["SLYED_AGENT"] ?? "").isEmpty { return true }
 		let agent = input["agent_id"] as? String ?? ""
 		return !agent.isEmpty && Tasks.store() != nil && !Tasks.sessions(Tasks.project, [agent]).isEmpty
 	}
@@ -647,7 +647,7 @@ enum Guard {
 			}
 			if tasksOn, extras, tool == "Agent" || tool == "Task", let said = budget(input) { notes.append(said) }
 			if graphsOn, tool == "Grep", Consent.allows(here, "index"), !Consent.ruled(here, "path", Base.root(here).map { (fields["path"] as? String ?? "").replacingOccurrences(of: $0 + "/", with: "") } ?? "", "index"), let said = Base.deadline(left(), nil as String?, { orient(fields, cwd) }) {
-				if Base.env["SLYCBAR_STRICT"] == "1" {
+				if Base.env["SLYED_STRICT"] == "1" {
 					Base.say(deny(said))
 					return 0
 				}

@@ -590,10 +590,10 @@ public enum Review {
 	}
 
 	static func off() -> Bool {
-		if let set = Base.env["SLYCBAR_PLAN"] {
+		if let set = Base.env["SLYED_PLAN"] {
 			return set == "off"
 		}
-		return Base.read(Base.here + "/.env").split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "SLYCBAR_PLAN=off" }
+		return Base.read(Base.here + "/.env").split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "SLYED_PLAN=off" }
 	}
 
 

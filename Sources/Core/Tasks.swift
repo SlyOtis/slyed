@@ -96,7 +96,7 @@ extension Tasks {
 	}
 
 	static var agent: String {
-		Base.env["SLYCBAR_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? "session"
+		Base.env["SLYED_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? "session"
 	}
 
 	static func legacy(_ root: String) -> [String] {
@@ -166,9 +166,9 @@ extension Tasks {
 		store.exec("INSERT INTO task_events (project, task, kind, field, old, new, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [project, task, kind, field, old, new, by, stamp()])
 	}
 
-	// Who wrote a task edge: an agent when SLYCBAR_AGENT names one, the user's command otherwise.
+	// Who wrote a task edge: an agent when SLYED_AGENT names one, the user's command otherwise.
 	static var origin: String {
-		Base.env["SLYCBAR_AGENT"].flatMap { $0.isEmpty ? nil : $0 } == nil ? "user" : "agent"
+		Base.env["SLYED_AGENT"].flatMap { $0.isEmpty ? nil : $0 } == nil ? "user" : "agent"
 	}
 
 	static func governed(_ task: Int, _ domain: String) {
@@ -728,7 +728,7 @@ extension Tasks {
 		return (id, "\(id)-\(slug)", follows)
 	}
 
-	static var program: String { Base.env["SLYCBAR_CLAUDE"].flatMap { $0.isEmpty ? nil : $0 } ?? Tools.text("claude.program") }
+	static var program: String { Base.env["SLYED_CLAUDE"].flatMap { $0.isEmpty ? nil : $0 } ?? Tools.text("claude.program") }
 	static var workers: Int { Int(Tools.number("workers")) }
 
 	static var runs: String { Base.cache + "/runs" }
@@ -1884,7 +1884,7 @@ extension Tasks {
 		guard file != nil || !store.rows("SELECT 1 FROM questions WHERE project_id = ? AND task_id IS NULL AND session = ? LIMIT 1", [project, args[0]]).isEmpty else { return missing(args[0]) }
 		let said = args.dropFirst(2).joined(separator: " ")
 		let words = said.isEmpty ? outcome ?? "" : said
-		let by = Base.env["SLYCBAR_FROM"] == "slyed" ? "user" : agent
+		let by = Base.env["SLYED_FROM"] == "slyed" ? "user" : agent
 		let kind = file == nil ? "session " : "task "
 		guard let id = reply(store, file.map(row), args[0], args[1], words, by: by, outcome: outcome) else {
 			Base.say(kind + "\(args[0]): \(args[1]) is not open")

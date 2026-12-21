@@ -10,7 +10,7 @@ fi
 
 ECC_COMMIT="841ad29277cb5f35cf7051cb72e1cbb9c9246659"
 WSHOBSON_COMMIT="ec7a90c03fcb6a453bf79e14de611b23d04c1c53"
-CLEAN="~/.slycbar/plugin/slyed/skills/clean-code"
+CLEAN="~/.slyed/plugin/slyed/skills/clean-code"
 LANGS="go rust typescript svelte swift sql bash"
 UPSTREAM_JSON="upstream.json"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/slyed-agents.XXXXXX")"
@@ -246,7 +246,7 @@ cmd_agent() {
     awk -v rules="$here/templates/rules.md" -v clean="$WORK/clean.md" -v spec="$WORK/specialist.md" -v have="$lang" -v name="$name" '
         function put(file) { while ((getline line < file) > 0) print line; close(file) }
         /^\{\{rules\}\}$/ { put(rules); next }
-        /^\{\{clean_code\}\}$/ { if (have != "") put(clean); else print "## Clean code\n\nBefore the first edit read the `clean-code` index, `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md`, the files it names for the change, and its file for {{language}}; {{upstream_skills}}. Rank, highest first: the repo rules above, the clean-code files, the upstream skills."; next }
+        /^\{\{clean_code\}\}$/ { if (have != "") put(clean); else print "## Clean code\n\nBefore the first edit read the `clean-code` index, `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md`, the files it names for the change, and its file for {{language}}; {{upstream_skills}}. Rank, highest first: the repo rules above, the clean-code files, the upstream skills."; next }
         /^\{\{specialist\}\}$/ { if (have != "") { print "## Specialist\n\nGeneric expertise, followed only where nothing above says otherwise.\n"; put(spec) } next }
         { gsub(/\{\{name\}\}/, name); print }
     ' "$here/templates/$template.md" > "$target"
@@ -265,8 +265,8 @@ cmd_align() {
     is_lang "$lang" || die "unknown language $lang; languages: $LANGS"
     [ -f "$here/../clean-code/references/$lang.md" ] || die "no clean-code file for $lang"
     tmp="$WORK/aligned.md"
-    sed -e 's#~/\.claude/skills/clean-code/#~/.slycbar/plugin/slyed/skills/clean-code/#g' \
-        -e 's#`~/\.claude/agents/clean-code\.md`#`~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md`#g' "$f" > "$tmp"
+    sed -e 's#~/\.claude/skills/clean-code/#~/.slyed/plugin/slyed/skills/clean-code/#g' \
+        -e 's#`~/\.claude/agents/clean-code\.md`#`~/.slyed/plugin/slyed/skills/clean-code/SKILL.md`#g' "$f" > "$tmp"
     if grep -q "^## Clean code" "$tmp" || grep -q "clean-code/SKILL\.md" "$tmp"; then
         printf 'kept\t%s\tpoints to the clean-code index\n' "$name"
     else

@@ -93,7 +93,7 @@ func tools() -> [String: String] {
 	let home = NSHomeDirectory()
 	env["PATH"] = ["/opt/homebrew/bin", home + "/Library/pnpm", home + "/.cargo/bin", home + "/go/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
 	env["S"] = cache + "/servers"
-	env["SLYCBAR_FROM"] = "slyed"
+	env["SLYED_FROM"] = "slyed"
 	return env
 }
 

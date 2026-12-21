@@ -32,8 +32,8 @@ enum Boxes {
 
 	static func who(_ named: [String: String]) -> String {
 		if let given = named["who"], !given.isEmpty { return given }
-		if Base.env["SLYCBAR_FROM"] == "slyed" { return "user" }
-		return Base.env["SLYCBAR_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? Review.session()["sessionId"] as? String ?? "session"
+		if Base.env["SLYED_FROM"] == "slyed" { return "user" }
+		return Base.env["SLYED_AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? Review.session()["sessionId"] as? String ?? "session"
 	}
 
 	static func diff(_ old: String, _ new: String) -> String {

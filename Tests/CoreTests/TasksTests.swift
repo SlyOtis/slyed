@@ -205,7 +205,7 @@ final class Served {
 	var checkout: String { git(app, ["rev-parse", "--show-toplevel"]) }
 	var env: [String: String] {
 		let identity = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]
-		let scratch = ["HOME": root + "/home", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude", "SLYCBAR_CLAUDE": root + "/fake-claude.sh"].merging(["SLYED_PG": pg]) { $1 }
+		let scratch = ["HOME": root + "/home", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude", "SLYED_CLAUDE": root + "/fake-claude.sh"].merging(["SLYED_PG": pg]) { $1 }
 		return Base.tools().merging(identity) { $1 }.merging(scratch) { $1 }
 	}
 
@@ -216,7 +216,7 @@ final class Served {
 
 	func slybar(_ args: [String], input: String? = nil, from: String = "", in dir: String? = nil) -> (code: Int32, out: String) {
 		let products = (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent
-		return Base.run(products + "/slyed", args, input: input, dir: dir ?? app, quiet: false, env: env.merging(["SLYCBAR_FROM": from]) { $1 })
+		return Base.run(products + "/slyed", args, input: input, dir: dir ?? app, quiet: false, env: env.merging(["SLYED_FROM": from]) { $1 })
 	}
 
 	func must(_ args: [String], input: String? = nil) -> String? {

@@ -172,7 +172,7 @@ enum Improve {
 		task.executableURL = URL(fileURLWithPath: tool)
 		task.arguments = args
 		task.currentDirectoryURL = URL(fileURLWithPath: root)
-		task.environment = Base.tools().merging(["SLYCBAR_LOG": name + ".log"]) { $1 }
+		task.environment = Base.tools().merging(["SLYED_LOG": name + ".log"]) { $1 }
 		task.standardOutput = FileHandle.nullDevice
 		task.standardError = FileHandle.nullDevice
 		task.standardInput = FileHandle.nullDevice

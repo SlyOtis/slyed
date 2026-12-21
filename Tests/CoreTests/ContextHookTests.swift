@@ -11,7 +11,7 @@ private struct Hooked {
 	var app: String { root + "/app" }
 	var log: String { root + "/log.jsonl" }
 	var env: [String: String] {
-		Base.tools().merging(["HOME": root + "/home", "SLYCBAR_FROM": "slyed", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
+		Base.tools().merging(["HOME": root + "/home", "SLYED_FROM": "slyed", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
 	}
 
 	init(state: String = "on") {

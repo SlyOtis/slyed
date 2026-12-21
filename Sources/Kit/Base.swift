@@ -44,7 +44,7 @@ public enum Base {
 
 	public static var now: Double { Date().timeIntervalSince1970 }
 
-	public static let log = env["SLYCBAR_LOG"]
+	public static let log = env["SLYED_LOG"]
 
 	public static func keep(_ text: String) {
 		guard let log, let store = Index.open() else { return }
@@ -58,7 +58,7 @@ public enum Base {
 	}
 
 	public static func notify(_ view: String, _ root: String) {
-		guard env["SLYCBAR_FROM"] != "slyed" else { return }
+		guard env["SLYED_FROM"] != "slyed" else { return }
 		DistributedNotificationCenter.default().postNotificationName(Notification.Name("slyed.changed"), object: view + "\t" + root, userInfo: nil, deliverImmediately: true)
 	}
 
