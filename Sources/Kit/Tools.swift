@@ -31,10 +31,6 @@ public enum Tools {
 }
 
 extension Tools {
-	public static func running() -> Bool {
-		Base.alive(Int(State.feed("pid").body) ?? 0)
-	}
-
 	public static func settings(_ args: [String]) -> Int32 {
 		guard let store = Index.open() else { return Base.fail("settings: no store at \(Index.database)") }
 		var stored: Json = [:]

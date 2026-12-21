@@ -5422,15 +5422,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func application(_ application: NSApplication, open urls: [URL]) {
-		for url in urls where url.scheme == "slycbar" {
-			quiet = true
-			if url.host == "reload" {
-				WidgetCenter.shared.reloadAllTimelines()
-			} else {
-				tell("tray\tshow")
-			}
-		}
-		guard urls.contains(where: { $0.scheme != "slycbar" }) else { return }
 		for url in urls where url.scheme == "slyed" {
 			let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
 			if url.host == "review", let plan = items.first(where: { $0.name == "plan" })?.value {
@@ -6479,6 +6470,3 @@ extension Host {
 	}
 }
 
-func tell(_ message: String) {
-	DistributedNotificationCenter.default().postNotificationName(Notification.Name("slyed.changed"), object: message, userInfo: nil, deliverImmediately: true)
-}

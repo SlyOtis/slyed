@@ -19,9 +19,6 @@ extension Tools {
 		if args.count > 2 {
 			url += "&end=" + args[2]
 		}
-		for _ in 0..<25 where !running() && Base.run("/bin/launchctl", ["print", "gui/\(getuid())/" + Base.edAgent]).code == 0 {
-			Thread.sleep(forTimeInterval: 0.2)
-		}
 		return Base.run("/usr/bin/open", [url]).code
 	}
 
