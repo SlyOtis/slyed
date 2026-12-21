@@ -57,7 +57,6 @@ enum Install {
 		try? fm.createDirectory(atPath: (Base.bin as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 		try? fm.removeItem(atPath: Base.bin)
 		try? fm.copyItem(atPath: Base.here + "/.build/release/slyed", toPath: Base.bin)
-		Bundler.shim()
 		try? fm.createDirectory(atPath: Base.data, withIntermediateDirectories: true)
 		Base.write(Base.data + "/home", Base.here + "\n")
 
@@ -68,11 +67,6 @@ enum Install {
 			("KeepAlive", "<dict><key>SuccessfulExit</key><false/></dict>"), ("LimitLoadToSessionType", "Aqua"), ("ProcessType", "Interactive"),
 			("StandardOutPath", Base.tray + "/tray.log"), ("StandardErrorPath", Base.tray + "/tray.log")]))
 		let domain = "gui/\(getuid())"
-		if Base.read(Base.plist).contains(Base.editApp) {
-			Base.run("/bin/launchctl", ["bootout", domain + "/" + Base.agent])
-			try? fm.removeItem(atPath: Base.plist)
-			Base.say("install: the tray moved to slycbar.app, run slycbar install for it")
-		}
 		Base.run("/bin/launchctl", ["bootout", domain + "/" + Base.edAgent])
 		Base.run("/usr/bin/pkill", ["-f", Base.editApp + "/Contents/MacOS/slyed"])
 		for _ in 0..<50 where Base.run("/bin/launchctl", ["print", domain + "/" + Base.edAgent]).code == 0 {

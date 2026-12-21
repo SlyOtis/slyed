@@ -7,7 +7,7 @@ private func suite(_ side: Side, _ plugins: [String], server: (name: String, too
 }
 
 @Test func eachSuiteWritesItsOwnPluginsAndKeepsTheOtherSuitesEntriesInTheMarketplace() {
-	let one = suite(.slycbar, ["one@slycbar"]), two = suite(.slyed, ["two@slycbar", "three@slycbar"], server: ("two", "a, b"))
+	let one = suite(.slyed, ["one@slyed"]), two = suite(.slyed, ["two@slyed", "three@slyed"], server: ("two", "a, b"))
 	let dir = NSTemporaryDirectory() + "slycbar-suites-\(getpid())-\(UInt32.random(in: 0..<100000))"
 	defer { try? FileManager.default.removeItem(atPath: dir) }
 	Tools.plugins(dir, "v2.0-test", one)
@@ -26,9 +26,11 @@ private func suite(_ side: Side, _ plugins: [String], server: (name: String, too
 	#expect(Tools.version(one) != Tools.version(two))
 }
 
-@Test func agentsPromptIsSlyedsAndEveryOtherAgentsFormStaysSlycbars() {
-	#expect(Side.of("agents", ["prompt", "X", "hello"]) == .slyed)
-	#expect(Side.of("agents", ["list"]) == .slycbar)
-	#expect(Side.of("guard") == nil)
-	#expect(Side.of("tasks") == .slyed)
+@Test func theMarketplaceIsSlyedsOwnAndItsPluginsCarrySlyedsId() {
+	let dir = NSTemporaryDirectory() + "slyed-market-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	Tools.plugins(dir, "v2.0-test", suite(.slyed, ["one@slyed"]))
+	#expect(Base.json(dir + "/.claude-plugin/marketplace.json")["name"] as? String == "slyed")
+	#expect(Side.slyed.plugin == "slyed@slyed")
+	#expect(Base.plugin == Base.home + "/.slyed/plugin")
 }

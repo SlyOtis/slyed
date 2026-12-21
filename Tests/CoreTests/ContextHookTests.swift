@@ -453,22 +453,6 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	#expect(!said.contains("what the task is, where it stands now"))
 }
 
-@Test func theSizesTheGuardUsesShrinkAsThePlanUsageFills() throws {
-	let x = Hooked()
-	defer { try? FileManager.default.removeItem(atPath: x.root) }
-	#expect(x.board())
-	x.usage(1_000)
-	#expect(x.prompt().isEmpty)
-	let store = try #require(Store(x.root + "/store/slycbar.db"))
-	#expect(store.exec("INSERT INTO statusline_sessions (session, five_pct, seven_pct, input_at) VALUES ('s1', 80, 10, 1)"))
-	x.usage(70_000)
-	#expect(x.prompt().contains("clear now (70k)"))
-	let calm = Hooked()
-	defer { try? FileManager.default.removeItem(atPath: calm.root) }
-	calm.usage(70_000)
-	#expect(calm.prompt().isEmpty)
-}
-
 @Test func projectOnGrantsDeletionInsideTheRootOnlyAndTheGrantsNameNothingOutsideIt() {
 	let x = Hooked(state: "")
 	defer { try? FileManager.default.removeItem(atPath: x.root) }
@@ -536,4 +520,8 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	#expect(handed.code == 2)
 	#expect(handed.out.contains("agent X: no running session"))
 	#expect(x.slybar(["agents", "prompt"], loud: true).out.contains("usage: slyed agents prompt <agent> <text>"))
+	for gone in [["agents", "list"], ["resources"], ["statusline"], ["subscriptions"], ["use", "a@b.c"], ["nothing"]] {
+		let said = x.slybar(gone, loud: true)
+		#expect(said.code == 2 && said.out.contains("usage: slyed "), "\(gone) \(said)")
+	}
 }

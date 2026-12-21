@@ -13,13 +13,12 @@ public enum Core {
 	public static func run(_ args: [String]) -> Int32 {
 		let command = args.first ?? ""
 		let rest = Array(args.dropFirst())
-		if Side.of(command, rest) == .slycbar { return Side.forward(.slycbar, args) }
 		Index.opening = { Tools.take($0, []) }
 		Base.prepare()
 		let code = switch command {
 		case "warp": Warp.warp(rest.first ?? "", rest.count > 1 ? rest[1] : "1")
 		case "changes": rest.isEmpty ? Base.fail(usage, 2) : Warp.changes(rest[0], rest.count > 1 ? rest[1] : "1")
-		case "agents": Agents.run(rest)
+		case "agents": rest.first == "prompt" ? Agents.run(rest) : Base.fail(usage, 2)
 		case "edit": Tools.edit(rest)
 		case "review": Review.review(rest)
 		case "compare": Review.compare(rest)

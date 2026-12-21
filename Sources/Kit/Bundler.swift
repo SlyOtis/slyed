@@ -1,7 +1,7 @@
 import Foundation
 import Store
 
-/// What both installs build an app bundle with: its Info.plist, the products placed and signed, the icon, the slybar link and the .env values.
+/// What the install builds Slyed.app with: its Info.plist, the products placed and signed, the icon and the .env values.
 public enum Bundler {
 	public static func info(_ fields: [(String, String)]) -> String {
 		var body = ""
@@ -35,12 +35,6 @@ public enum Bundler {
 			Base.run("/usr/bin/sips", ["-z", String(size * 2), String(size * 2), png, "--out", set + "/icon_\(size)x\(size)@2x.png"])
 		}
 		Base.run("/usr/bin/iconutil", ["-c", "icns", set, "-o", icns])
-	}
-
-	public static func shim() {
-		let old = Base.home + "/.local/bin/slybar"
-		try? FileManager.default.removeItem(atPath: old)
-		try? FileManager.default.createSymbolicLink(atPath: old, withDestinationPath: Side.slycbar.bin)
 	}
 
 	public static func given() -> String {
