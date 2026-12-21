@@ -11,21 +11,13 @@ public enum Base {
 	public static let claude = env["CLAUDE_CONFIG_DIR"] ?? home + "/.claude"
 	public static let config = (env["CLAUDE_CONFIG_DIR"] ?? home) + "/.claude.json"
 	public static let sessions = env["SLYED_SESSIONS"] ?? claude + "/sessions"
-	public static let main = "Claude Code-credentials"
-	public static let store = "slycbar"
-	public static let api = "https://api.anthropic.com/api/oauth"
-	public static let token = "https://platform.claude.com/v1/oauth/token"
-	public static let client = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 	/// Slyed's own folder: its store, its PostgreSQL cluster under pg, its plugin and the checkout file home.
 	public static let data = home + "/.slyed"
 	/// The installed Slyed.app: the bundle a packed build runs from, else the one `slyed install` writes.
 	public static var packed: Bool { here.hasSuffix(".app/Contents/Resources") }
 	public static var editApp: String { packed ? String(here.dropLast("/Contents/Resources".count)) : home + "/Applications/Slyed.app" }
 	public static let plugin = data + "/plugin"
-	public static let agent = "no.slytech.slycbar"
-	public static let plist = home + "/Library/LaunchAgents/no.slytech.slycbar.plist"
 	public static let bin = home + "/.local/bin/slyed"
-	public static let barApp = home + "/Applications/slycbar.app"
 	public static let edAgent = "no.slytech.slyed"
 	public static let edPlist = home + "/Library/LaunchAgents/no.slytech.slyed.plist"
 

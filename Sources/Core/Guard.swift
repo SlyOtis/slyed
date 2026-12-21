@@ -88,9 +88,8 @@ enum Guard {
 		let log = input["transcript_path"] as? String ?? ""
 		guard !log.isEmpty else { return nil }
 		let live = Context.running(log)
-		let five = Index.open()?.rows("SELECT five_pct FROM account_usage WHERE email = ?", [Accounts.active()]).first?.real(0) ?? 0
-		guard live > 6 || five >= 85 else { return nil }
-		return "\(live) agents in flight, 5 h window at \(Int(five))%: wait for one to return"
+		guard live > 6 else { return nil }
+		return "\(live) agents in flight: wait for one to return"
 	}
 
 	static func plain(_ pattern: String) -> String? {

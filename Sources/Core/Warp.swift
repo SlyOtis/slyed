@@ -100,7 +100,7 @@ public enum Warp {
 			projects.append(["title": title, "dir": group.cwd, "at": Int(group.at), "lines": found, "seconds": Int(Double(length) / 14 + 6)])
 		}
 		let estimate = audio.isEmpty ? projects.reduce(0) { $0 + ($1["seconds"] as? Int ?? 0) } : Int(cap)
-		Base.say(Base.text(["email": email, "name": Accounts.name(email), "audio": audio, "cap": Int(cap), "estimate": estimate,
+		Base.say(Base.text(["email": email, "name": email, "audio": audio, "cap": Int(cap), "estimate": estimate,
 			"desktop": fm.fileExists(atPath: desktop) ? desktop : "", "projects": projects] as Json))
 		return 0
 	}

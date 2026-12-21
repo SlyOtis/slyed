@@ -33,20 +33,6 @@ public enum Context {
 		}.count
 	}
 
-	static let floor = 0.3
-
-	// One formula: both sizes keep (1 - 0.7 * fill) of their stored ceiling, fill being the larger of the 5 hour and 7 day utilization (0 to 1), so a full plan says compact and clear at 30% of the stored sizes.
-	static func scaled(_ size: Double, five: Double, seven: Double) -> Int {
-		Int(size * (1 - (1 - floor) * min(max(max(five, seven) / 100, 0), 1)))
-	}
-
-	static func fill(_ session: String) -> (five: Double, seven: Double) {
-		guard let store = Index.open() else { return (0, 0) }
-		if let one = store.rows("SELECT five_pct, seven_pct FROM statusline_sessions WHERE session = ?", [session]).first, one.has(0) || one.has(1) { return (one.real(0), one.real(1)) }
-		let one = store.rows("SELECT five_pct, seven_pct FROM account_usage WHERE email = ?", [Accounts.active()]).first
-		return (one?.real(0) ?? 0, one?.real(1) ?? 0)
-	}
-
 	// Clear only where a board holds the work: it is idle, or every task in doing, review or testing has an agent running on it (agents report on the board, not in the chat). A repo with no board has nothing to continue from, so it only compacts.
 	static func decide(_ tokens: Int, _ compact: Int, _ clear: Int, held: Bool, idle: Bool, agents: Int) -> String {
 		let handed = held && (agents == 0 ? idle : !idle)
@@ -56,9 +42,8 @@ public enum Context {
 
 	static func signal(_ log: String, _ session: String) -> (state: String, tokens: Int) {
 		let tokens = size(log)
-		let used = fill(session)
-		let compact = scaled(limit("context.compact"), five: used.five, seven: used.seven)
-		let clear = scaled(limit("context.clear"), five: used.five, seven: used.seven)
+		let compact = Int(limit("context.compact"))
+		let clear = Int(limit("context.clear"))
 		guard Double(tokens) >= far * Double(min(compact, clear)) else { return ("", tokens) }
 		let held = !Tasks.main.isEmpty && !Tasks.files().isEmpty
 		return (decide(tokens, compact, clear, held: held, idle: held && Tasks.idle(), agents: running(log)), tokens)

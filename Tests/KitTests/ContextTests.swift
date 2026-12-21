@@ -61,14 +61,3 @@ import Testing
 	#expect(Context.decide(149_999, 400_000, 150_000, held: true, idle: false, agents: 1) == "")
 }
 
-@Test func theSizesFollowTheLargerOfTheFiveHourAndSevenDayUtilization() {
-	#expect(Context.scaled(400_000, five: 0, seven: 0) == 400_000)
-	#expect(Context.scaled(150_000, five: 50, seven: 0) == 97_500)
-	#expect(Context.scaled(150_000, five: 10, seven: 50) == 97_500)
-	#expect(Context.scaled(150_000, five: 100, seven: 20) == 45_000)
-	#expect(Context.scaled(150_000, five: 250, seven: 0) == 45_000)
-	#expect(Context.scaled(150_000, five: -5, seven: -5) == 150_000)
-	let clear = Context.scaled(150_000, five: 80, seven: 0)
-	#expect(Context.decide(clear, Context.scaled(400_000, five: 80, seven: 0), clear, held: true, idle: true, agents: 0) == "clear")
-	#expect(Context.decide(clear - 1, Context.scaled(400_000, five: 80, seven: 0), clear, held: true, idle: true, agents: 0) == "")
-}

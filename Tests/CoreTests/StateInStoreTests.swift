@@ -89,15 +89,13 @@ private struct Scratch {
 	#expect(Base.run((x.slybar as NSString).deletingLastPathComponent + "/slyed", ["guard"], input: input, dir: x.root, env: x.env).out.contains("compact now"))
 }
 
-private func legacy(_ x: Scratch) -> (hosts: String, settings: String, impact: String) {
+private func legacy(_ x: Scratch) -> (hosts: String, settings: String) {
 	let hosts = x.root + "/store/hosts.json"
 	let settings = x.root + "/store/settings.json"
-	let impact = x.cache + "/impact.json"
 	try? FileManager.default.createDirectory(atPath: x.root + "/store", withIntermediateDirectories: true)
 	Base.write(hosts, Base.text(["codex": "v1-aaa", "claude": "v1-bbb"] as Json, pretty: true))
 	Base.write(settings, Base.text(["zoom": 1.5, "traces": false, "accent": "#112233", "zoom.code.swift": 1.3, "font": "Liga Roboto Mono", "split.review": 0.5, "bogus": 3] as Json, pretty: true))
-	Base.write(impact, Base.text(["/a.jsonl": ["stamp": "100 200", "input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3, "output_tokens": 4] as Json, "/b.jsonl": ["stamp": "broken"] as Json] as Json))
-	return (hosts, settings, impact)
+	return (hosts, settings)
 }
 
 @Test func aStoreAlreadyAtTheLastStepTakesTheLegacyFilesInOnTheNextOpenAndOnlyOnce() throws {
@@ -107,23 +105,20 @@ private func legacy(_ x: Scratch) -> (hosts: String, settings: String, impact: S
 	#expect(store.version == storeSteps(store))
 	#expect(store.rows("SELECT count(*) FROM hosts").first?.int(0) == 0)
 	#expect(store.rows("SELECT count(*) FROM settings").first?.int(0) == 0)
-	#expect(store.rows("SELECT count(*) FROM transcript_tallies").first?.int(0) == 0)
 	let files = legacy(x)
 	let first = x.complained(["settings"])
-	for path in [files.hosts, files.settings, files.impact] {
+	for path in [files.hosts, files.settings] {
 		#expect(first.contains("  rm \(path)\n"))
 	}
 	#expect(store.rows("SELECT host, version FROM hosts ORDER BY host").map { [$0.text(0), $0.text(1)] } == [["claude", "v1-bbb"], ["codex", "v1-aaa"]])
 	#expect(store.rows("SELECT key, value FROM settings ORDER BY key").map { [$0.text(0), $0.text(1)] } == [["accent", "#112233"], ["traces", "false"], ["zoom", "1.5"], ["zoom.code.swift", "1.3"]])
-	#expect(store.rows("SELECT path, size, changed, input, cache_write, cache_read, output FROM transcript_tallies").map { [$0.text(0), String($0.int(1)), String($0.int(2)), String($0.real(3)), String($0.real(4)), String($0.real(5)), String($0.real(6))] } == [["/a.jsonl", "100", "200", "1.0", "2.0", "3.0", "4.0"]])
-	#expect(store.rows("SELECT count(*) FROM legacy_files").first?.int(0) == 3)
+	#expect(store.rows("SELECT count(*) FROM legacy_files").first?.int(0) == 2)
 	#expect(x.complained(["settings"]).isEmpty)
 	#expect(x.said(["settings", "zoom", "1.2"]).code == 0)
 	#expect(x.complained(["settings"]).isEmpty)
 	#expect(store.rows("SELECT count(*) FROM hosts").first?.int(0) == 2)
 	#expect(store.rows("SELECT key FROM settings ORDER BY key").map { $0.text(0) } == ["accent", "traces", "zoom.code.swift"])
-	#expect(store.rows("SELECT count(*) FROM transcript_tallies").first?.int(0) == 1)
-	#expect(FileManager.default.fileExists(atPath: files.hosts) && FileManager.default.fileExists(atPath: files.settings) && FileManager.default.fileExists(atPath: files.impact))
+	#expect(FileManager.default.fileExists(atPath: files.hosts) && FileManager.default.fileExists(atPath: files.settings))
 }
 
 @Test func theLegacyImportKeepsWhatTheStoreAlreadyHoldsAndLeavesAFileThatIsNotJson() throws {
@@ -132,13 +127,12 @@ private func legacy(_ x: Scratch) -> (hosts: String, settings: String, impact: S
 	let store = try x.store()
 	#expect(store.exec("INSERT INTO hosts (host, version, at) VALUES ('codex', 'v2-new', '2026-01-01T00:00:00Z')"))
 	let files = legacy(x)
-	Base.write(files.impact, "not json")
+	Base.write(files.settings, "not json")
 	let said = x.complained(["settings"])
-	#expect(said.contains("\(files.impact) is not json and is left as it is"))
-	#expect(!said.contains("rm \(files.impact)"))
+	#expect(said.contains("\(files.settings) is not json and is left as it is"))
+	#expect(!said.contains("rm \(files.settings)"))
 	#expect(store.rows("SELECT host, version FROM hosts ORDER BY host").map { [$0.text(0), $0.text(1)] } == [["claude", "v1-bbb"], ["codex", "v2-new"]])
-	#expect(store.rows("SELECT path FROM legacy_files ORDER BY path").map { $0.text(0) } == [files.hosts, files.settings].sorted())
-	#expect(store.rows("SELECT count(*) FROM transcript_tallies").first?.int(0) == 0)
+	#expect(store.rows("SELECT path FROM legacy_files ORDER BY path").map { $0.text(0) } == [files.hosts])
 }
 
 private func facted(_ x: Scratch) -> String {
@@ -187,42 +181,6 @@ private let sample: Json = ["branch": "main", "gate": "just test", "expire": 14,
 	let store = try x.store()
 	#expect(store.rows("SELECT count(*) FROM legacy_files WHERE path = ?", [file]).first?.int(0) == 1)
 	#expect(FileManager.default.fileExists(atPath: file))
-}
-
-@Test func accountsUsageAndTheActiveMarkAreTakenInAndReadBackAsTheirJson() throws {
-	let x = Scratch()
-	defer { x.remove() }
-	let tray = x.cache + "/tray"
-	try FileManager.default.createDirectory(atPath: tray, withIntermediateDirectories: true)
-	Base.write(tray + "/accounts.json", Base.text(["a@acme.test": ["name": "Work", "org": "Acme", "plan": "Max"] as Json, "b@acme.test": ["name": "Home", "org": "", "plan": "Pro"] as Json] as Json))
-	let usage: Json = ["five": ["pct": 37.5, "reset": 1800000000] as Json, "seven": ["pct": 41, "reset": 1800500000] as Json, "fable": NSNull(),
-		"credits": ["pct": 10, "used": 5.5, "limit": 50, "currency": "USD", "places": 2] as Json, "at": 1799999000, "error": NSNull(), "retry": NSNull(), "wait": NSNull(), "due": 1799990000]
-	Base.write(tray + "/usage.json", Base.text(["a@acme.test": usage, "gone@acme.test": ["due": 5] as Json, "b@acme.test": ["due": 7, "retry": 9, "wait": 300, "error": "login"] as Json] as Json))
-	Base.write(tray + "/active", "Work\na@acme.test\n")
-	let first = x.complained(["settings"])
-	for name in ["accounts.json", "usage.json", "active"] {
-		#expect(first.contains("  rm \(tray)/\(name)\n"))
-	}
-	let store = try x.store()
-	#expect(store.rows("SELECT email, name, org, plan, active FROM accounts ORDER BY email").map { [$0.text(0), $0.text(1), $0.text(2), $0.text(3), String($0.int(4))] } == [["a@acme.test", "Work", "Acme", "Max", "1"], ["b@acme.test", "Home", "", "Pro", "0"]])
-	#expect(store.rows("SELECT count(*) FROM account_usage").first?.int(0) == 2)
-	let held = Accounts.usages(store)
-	let one = try #require(held["a@acme.test"] as? Json)
-	#expect((one["five"] as? Json)?["pct"] as? Double == 37.5)
-	#expect((one["five"] as? Json)?["reset"] as? Int == 1800000000)
-	#expect(one["fable"] is NSNull)
-	#expect((one["credits"] as? Json)?["currency"] as? String == "USD")
-	#expect(one["at"] as? Int == 1799999000)
-	#expect(one["due"] as? Int == 1799990000)
-	let two = try #require(held["b@acme.test"] as? Json)
-	#expect(two["five"] == nil)
-	#expect(two["retry"] as? Double == 9)
-	#expect(two["error"] as? String == "login")
-	#expect(x.complained(["settings"]).isEmpty)
-	#expect(store.exec("DELETE FROM accounts WHERE email = 'b@acme.test'"))
-	#expect(store.rows("SELECT count(*) FROM account_usage").first?.int(0) == 1)
-	let values = Accounts.values("a@acme.test", one)
-	#expect(values.count == Accounts.usageColumns.components(separatedBy: ", ").count)
 }
 
 @Test func aLegacyReviewPlanIsTakenInOnceWithItsProposedTextItsSessionAndItsGate() throws {
@@ -278,7 +236,6 @@ private let sample: Json = ["branch": "main", "gate": "just test", "expire": 14,
 	#expect(feed.first?["week"] as? Int == 1150)
 	#expect(feed.last?["week"] as? Int == 0)
 	#expect(feed.first?["topics"] as? String == "x,y")
-	#expect(storeColumns(after, "account_switches") == ["id", "email", "at"])
 }
 
 private func picture() throws -> Data {
