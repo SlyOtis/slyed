@@ -151,7 +151,7 @@ extension Tools {
 		Base.write(path, Base.text(["name": "slyed", "description": "The Slyed plugins this checkout carries.", "owner": ["name": "Slytech"], "plugins": listed] as Json, pretty: true))
 	}
 
-	static func claude(_ step: [String]) -> String? {
+	public static func claude(_ step: [String]) -> String? {
 		let ran = Base.run("/bin/sh", ["-c", "claude plugin \"$@\" 2>&1", "claude"] + step)
 		guard ran.code != 0 else { return nil }
 		let said = ran.out.split(separator: "\n").last.map(String.init) ?? ""
