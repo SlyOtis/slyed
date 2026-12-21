@@ -2,16 +2,14 @@
 import PackageDescription
 
 let package = Package(
-	name: "slybar",
+	name: "slyed",
 	platforms: [.macOS(.v14)],
 	products: [
-		.executable(name: "slycbar", targets: ["slycbar"]),
 		.executable(name: "slyed", targets: ["slyed"]),
-		.executable(name: "slycbarapp", targets: ["slycbarapp"]),
 		.executable(name: "slyedapp", targets: ["slyedapp"]),
-		.executable(name: "widget", targets: ["widget"]),
 	],
 	dependencies: [
+		.package(url: "git@github.com:SlyOtis/slycore.git", from: "1.0.0"),
 		.package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
 		.package(url: "https://github.com/tree-sitter/tree-sitter-json", from: "0.24.8"),
 		.package(url: "https://github.com/tree-sitter/tree-sitter-javascript", exact: "0.23.1"),
@@ -26,28 +24,20 @@ let package = Package(
 		.package(url: "https://github.com/tree-sitter-grammars/tree-sitter-svelte", from: "1.0.2"),
 	],
 	targets: [
-		.target(name: "Statusline", dependencies: ["Store"]),
-		.target(name: "Space"),
-		.target(name: "Store"),
-		.target(name: "Chrome"),
-		.target(name: "Kit", dependencies: ["Store"]),
-		.target(name: "SlycbarCore", dependencies: ["Kit", "Space", "Store"]),
-		.target(name: "Core", dependencies: ["Store", "Kit"]),
-		.executableTarget(name: "slycbar", dependencies: ["Statusline", "Space", "SlycbarCore"]),
+		.target(name: "Core", dependencies: [
+			.product(name: "Store", package: "slycore"), .product(name: "Kit", package: "slycore")]),
 		.executableTarget(name: "slyed", dependencies: ["Core"]),
-		.target(name: "tray", dependencies: ["Store", "Chrome"]),
-		.executableTarget(name: "slycbarapp", dependencies: ["tray", "Store"]),
-		.executableTarget(name: "slyedapp", dependencies: ["Chrome", "Store", "Core", "Kit", "SwiftTreeSitter",
+		.executableTarget(name: "slyedapp", dependencies: [
+			.product(name: "Chrome", package: "slycore"), .product(name: "Store", package: "slycore"),
+			"Core", .product(name: "Kit", package: "slycore"), "SwiftTreeSitter",
 			.product(name: "TreeSitterJSON", package: "tree-sitter-json"), .product(name: "TreeSitterJavaScript", package: "tree-sitter-javascript"),
 			.product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"), .product(name: "TreeSitterGo", package: "tree-sitter-go"),
 			.product(name: "TreeSitterPython", package: "tree-sitter-python"), .product(name: "TreeSitterRust", package: "tree-sitter-rust"),
 			.product(name: "TreeSitterBash", package: "tree-sitter-bash"), .product(name: "TreeSitterHTML", package: "tree-sitter-html"),
 			.product(name: "TreeSitterCSS", package: "tree-sitter-css"), .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
 			.product(name: "TreeSitterSvelte", package: "tree-sitter-svelte")]),
-		.executableTarget(name: "widget", swiftSettings: [.unsafeFlags(["-application-extension"])], linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]),
-		.testTarget(name: "StatuslineTests", dependencies: ["Statusline", "Space", "SlycbarCore", "Store", "Kit", "slycbar"]),
-		.testTarget(name: "SharedTests", dependencies: ["Kit", "Store"]),
-		.testTarget(name: "CoreTests", dependencies: ["Core", "Store", "Kit", "slyed"]),
+		.testTarget(name: "CoreTests", dependencies: ["Core",
+			.product(name: "Store", package: "slycore"), .product(name: "Kit", package: "slycore"), "slyed"]),
 	],
 	swiftLanguageModes: [.v5]
 )

@@ -741,7 +741,6 @@ private func stored(_ x: Served) -> Store? {
 	Base.write(x.root + "/claude/sessions/\(getpid()).json", Base.text(manifest))
 	try #require(x.must(["tasks", "take", "Add the first file", "first-file", "feature", "backend"]) != nil)
 	#expect(x.slybar(["tasks", "get", "1", "session"]).out.trimmingCharacters(in: .whitespacesAndNewlines) == "sess-1")
-	#expect(x.slybar(["agents", "list"]).out.contains("tasks 1"))
 }
 
 @Test func aDoingTaskWithNoSessionIsLetGoOnceItIsQuietAndTreeTakesItUpUnderTheSessionThatAsks() throws {
