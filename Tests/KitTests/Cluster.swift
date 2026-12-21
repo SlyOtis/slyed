@@ -27,7 +27,7 @@ private let sharedCluster: String = {
 	return home
 }()
 
-let sqliteStore = (ProcessInfo.processInfo.environment["SLYCBAR_STORE"] ?? "").isEmpty
+let sqliteStore = (ProcessInfo.processInfo.environment["SLYED_STORE"] ?? "").isEmpty
 
 func storeSteps(_ store: Store) -> Int {
 	store.postgres ? Store.tables.count : Store.migrations.count

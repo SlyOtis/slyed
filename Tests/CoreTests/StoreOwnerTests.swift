@@ -9,7 +9,7 @@ private final class Anchor {}
 private struct Owned {
 	let root = NSTemporaryDirectory() + "slycbar-owner-\(getpid())-\(UInt32.random(in: 0..<1000000))"
 	var home: String { root + "/home" }
-	var live: String { home + "/.slycbar/slycbar.db" }
+	var live: String { home + "/.slyed/slyed.db" }
 	var apart: String { root + "/apart/slycbar.db" }
 	var installed: String { home + "/.local/bin/slyed" }
 	var built: String { (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent + "/slyed" }
@@ -21,7 +21,7 @@ private struct Owned {
 	}
 
 	func env(_ db: String) -> [String: String] {
-		Base.tools().merging(["HOME": home, "SLYCBAR_DB": db, "SLYCBAR_PG": "", "SLYCBAR_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
+		Base.tools().merging(["HOME": home, "SLYED_DB": db, "SLYED_PG": "", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
 	}
 
 	func behind(_ db: String) -> Int {
@@ -44,8 +44,8 @@ private struct Owned {
 
 @Test func theLiveStoreAndTheInstalledBinaryAreKnownByPath() {
 	let home = NSHomeDirectory()
-	#expect(Store.live(home + "/.slycbar/slycbar.db") && Store.live(home + "/.slycbar/pg"))
-	#expect(!Store.live(home + "/.slycbar/other.db") && !Store.live(NSTemporaryDirectory() + "slycbar.db"))
+	#expect(Store.live(home + "/.slyed/slyed.db") && Store.live(home + "/.slyed/pg"))
+	#expect(!Store.live(home + "/.slyed/other.db") && !Store.live(NSTemporaryDirectory() + "slycbar.db"))
 	#expect(!Store.installed)
 }
 

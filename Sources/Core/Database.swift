@@ -3,7 +3,7 @@ import Kit
 import Store
 
 enum Database {
-	static let usage = "usage: slyed store start|stop|status [--json]|migrate|import [--dry]|cutover; the graph store is the PostgreSQL 18 cluster under ~/.slycbar/pg, SLYCBAR_PG moves it"
+	static let usage = "usage: slyed store start|stop|status [--json]|migrate|import [--dry]|cutover; the graph store is the PostgreSQL 18 cluster under ~/.slyed/pg, SLYED_PG moves it"
 
 	static func status(_ home: String) -> Json {
 		let cluster = Cluster(home)
@@ -43,7 +43,7 @@ enum Database {
 	}
 
 	static func absorb(_ dry: Bool) -> Int32 {
-		guard Store.cluster(Index.database) != nil else { return Base.fail("store: SLYCBAR_STORE names the folder of the cluster the import copies into, and the live store is not copied yet", 2) }
+		guard Store.cluster(Index.database) != nil else { return Base.fail("store: SLYED_STORE names the folder of the cluster the import copies into, and the live store is not copied yet", 2) }
 		guard let source = Store(reading: Index.database, postgres: false) else { return Base.fail("store: \(Index.database) did not open", 1) }
 		guard let target = Store(Index.database) else { return Base.fail("store: the PostgreSQL store of \(Index.database) did not open", 1) }
 		return target.absorb(source, dry: dry) { Base.say($0) } ? 0 : 1
@@ -53,7 +53,7 @@ enum Database {
 		let path = Index.database
 		let fm = FileManager.default
 		guard Store.live(path), Store.installed else { return Base.fail("store: only the installed slyed moves the live store, just install does that", 2) }
-		guard let home = GraphStore.home(path) else { return Base.fail("store: the graph store of \(path) is not kept, SLYCBAR_PG names its folder", 2) }
+		guard let home = GraphStore.home(path) else { return Base.fail("store: the graph store of \(path) is not kept, SLYED_PG names its folder", 2) }
 		if Store.cluster(path) != nil {
 			Base.say("store: \(path) is kept in PostgreSQL at \(home) already")
 			return 0
@@ -96,7 +96,7 @@ enum Database {
 		if words[0] == "migrate" { return migrate() }
 		if words[0] == "import" { return absorb(args.contains("--dry")) }
 		if words[0] == "cutover" { return cutover() }
-		guard let home = GraphStore.home(Index.database) else { return Base.fail("store: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 2) }
+		guard let home = GraphStore.home(Index.database) else { return Base.fail("store: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 2) }
 		let cluster = Cluster(home)
 		switch words[0] {
 		case "start":

@@ -218,7 +218,7 @@ enum GraphQuery {
 		guard rest.count == (command == "path" ? 2 : 1) else { return Base.fail(Graph.usage, 2) }
 		guard command == "path" || !drawn else { return Base.fail("graph: --d2 and --mermaid draw graph path only", 2) }
 		guard named["out"] == nil || drawn else { return Base.fail("graph: --out on graph \(command) needs --d2 or --mermaid", 2) }
-		guard let graph = Index.graph() else { return Base.fail("graph: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder") }
+		guard let graph = Index.graph() else { return Base.fail("graph: the graph store of \(Index.database) is not kept, SLYED_PG names its folder") }
 		var ends: [Item] = []
 		for word in rest {
 			let found = resolve(graph, project, word, local: Graph.relative(word, root))

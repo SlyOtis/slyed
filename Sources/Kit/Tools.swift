@@ -79,7 +79,7 @@ extension Tools {
 
 	/// A store that is not the home store, read without its own cache, is a scratch store: the legacy files of the real home are not read into it.
 	public static func apart(_ path: String, _ env: [String: String] = Base.env, _ home: String = Base.home) -> Bool {
-		env["SLYCBAR_CACHE"] == nil && (env["SLYCBAR_DB"] != nil || path != home + "/.slycbar/slycbar.db")
+		env["SLYED_CACHE"] == nil && (env["SLYED_DB"] != nil || path != home + "/.slyed/slyed.db")
 	}
 
 	/// The legacy files of the machine, and the facts of each root a side passes with the flattening it reads them by.

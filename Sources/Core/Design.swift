@@ -1147,7 +1147,7 @@ public enum Design {
 			return said.contains { $0.image != nil } ? 0 : 1
 		case "tie":
 			guard words.count == 2, let image = Int(words[0]) else { return Base.fail(usage, 2) }
-			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 			let id = screen(drawing(store, Tasks.project).parts, words[1])
 			guard tie(graph, store, Tasks.project, image, id, who: Boxes.who(named)) else { return Base.fail("design: no image \(image) in this project, or the graph store did not take the link: " + graph.error) }
 			Base.say("design: image \(image) shows \(id)")
@@ -1156,11 +1156,11 @@ public enum Design {
 			guard words.count == 1, let task = Int(words[0]) else { return Base.fail(usage, 2) }
 			guard let found = store.rows("SELECT domain FROM tasks WHERE project_id = ? AND id = ?", [Tasks.project, task]).first else { return Base.fail("design: no task \(task)") }
 			guard found.text(0) == "frontend" else { return 0 }
-			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 			capture(store, graph, Tasks.project, Tasks.main, task, who: Boxes.who(named)).forEach(Base.say)
 			return 0
 		case "graph":
-			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+			guard let graph else { return Base.fail("design: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 			guard mirror(graph, store, Tasks.project, Tasks.main, who: Boxes.who(named)) != nil else { return Base.fail("design: the graph store did not take the design: " + graph.error) }
 			let found = tree(graph, Tasks.project)
 			if piped {

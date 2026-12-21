@@ -73,7 +73,7 @@ private final class Anchor {}
 
 private func said(_ args: [String], in dir: String, store: String, claude: String = "") -> (code: Int32, out: String) {
 	let products = (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent
-	var scratch = ["SLYCBAR_DB": store, "HOME": dir + "/home", "SLYCBAR_CACHE": dir + "/cache", "CLAUDE_CONFIG_DIR": dir + "/claude"]
+	var scratch = ["SLYED_DB": store, "HOME": dir + "/home", "SLYED_CACHE": dir + "/cache", "CLAUDE_CONFIG_DIR": dir + "/claude"]
 	if !claude.isEmpty {
 		scratch["SLYCBAR_CLAUDE"] = claude
 	}

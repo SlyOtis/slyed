@@ -247,8 +247,8 @@ public final class GraphStore {
 	}
 
 	public static func home(_ database: String) -> String? {
-		if let set = ProcessInfo.processInfo.environment["SLYCBAR_PG"], !set.isEmpty { return set }
-		return database == NSHomeDirectory() + "/.slycbar/slycbar.db" ? NSHomeDirectory() + "/.slycbar/pg" : nil
+		if let set = ProcessInfo.processInfo.environment["SLYED_PG"], !set.isEmpty { return set }
+		return database == NSHomeDirectory() + "/.slyed/slyed.db" ? NSHomeDirectory() + "/.slyed/pg" : nil
 	}
 
 	public let cluster: Cluster
@@ -512,7 +512,7 @@ public final class GraphStore {
 		let cluster: Cluster
 		let links: Store?
 		let size = 4
-		let queue = DispatchQueue(label: "slycbar.graph")
+		let queue = DispatchQueue(label: "slyed.graph")
 		let waiting = NSCondition()
 		var free: [Connection] = []
 		var live = 0

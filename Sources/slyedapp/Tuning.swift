@@ -79,8 +79,8 @@ struct Tuning: View {
 		"vectors.symbols": ("Code symbols", "symbols with their signature and first lines are embedded for slyed ask"),
 		"vectors.design": ("Design notes", "design text, concepts and image notes are embedded for slyed ask"),
 		"vectors.again": ("Embed again", "drops the vectors of the embedding model and embeds every memory record anew"),
-		"database": ("Database", "the store of the settings, memory, tasks and reviews, SLYCBAR_DB moves it"),
-		"cache": ("Cache", "the folder of the runs, the logs and the pages Slyed writes, SLYCBAR_CACHE moves it")]
+		"database": ("Database", "the store of the settings, memory, tasks and reviews, SLYED_DB moves it"),
+		"cache": ("Cache", "the folder of the runs, the logs and the pages Slyed writes, SLYED_CACHE moves it")]
 
 	static let layout: [(String, [Row])] = [
 		("Editor", [.field("font"), .dial("zoom", 0.5...3, 0.05), .flag("ligatures"), .flag("smoothing"), .flag("traces"), .field("accent"), .field("read"), .field("edited"), .field("wrote")]),

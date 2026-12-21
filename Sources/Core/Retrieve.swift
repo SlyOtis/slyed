@@ -386,7 +386,7 @@ enum Retrieve {
 		guard !question.isEmpty else { return Base.fail(usage, 2) }
 		let dir = FileManager.default.currentDirectoryPath
 		guard let top = Memory.root(dir), let store = Index.open(), let project = Index.project(store, top) else { return Base.fail("ask: no index for \(dir), run slyed index", 1) }
-		guard let graph = Index.graph() else { return Base.fail("ask: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+		guard let graph = Index.graph() else { return Base.fail("ask: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 		Memory.imported(store, graph)
 		index(store, graph, project)
 		let vector = graph.vectors ? Memory.embed([String(question.prefix(2000))], "search_query: ", 3)?.first : nil

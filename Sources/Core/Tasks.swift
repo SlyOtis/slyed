@@ -382,7 +382,7 @@ extension Tasks {
 	private static func routed(_ args: [String]) -> Int32 {
 		guard !main.isEmpty else { return Base.fail("tasks: not inside a git repository", 2) }
 		guard args.first == "answer" || Consent.allows(main, "tasks") else { return Base.fail("tasks: tasks are off for \(main); slyed project on tasks turns them on", 3) }
-		guard let graph = Index.graph() else { return Base.fail("tasks: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+		guard let graph = Index.graph() else { return Base.fail("tasks: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 		if let store = store() { imports(graph, store) }
 		let rest = Array(args.dropFirst())
 		switch args.first ?? "" {

@@ -19,7 +19,7 @@ extension Tools {
 		if args.count > 2 {
 			url += "&end=" + args[2]
 		}
-		for _ in 0..<25 where !running() && Base.run("/bin/launchctl", ["print", "gui/\(getuid())/" + Base.agent]).code == 0 {
+		for _ in 0..<25 where !running() && Base.run("/bin/launchctl", ["print", "gui/\(getuid())/" + Base.edAgent]).code == 0 {
 			Thread.sleep(forTimeInterval: 0.2)
 		}
 		return Base.run("/usr/bin/open", [url]).code
@@ -29,7 +29,7 @@ extension Tools {
 		guard let path = args.first else { return Base.fail("usage: slyed server <path> [install]", 2) }
 		let name = (path as NSString).lastPathComponent.lowercased()
 		let ext = name.contains(".") ? (name as NSString).pathExtension : name
-		let own = (try? JSONSerialization.jsonObject(with: Data(Base.read(NSHomeDirectory() + "/.slycbar/servers.json").utf8))) as? [Json] ?? []
+		let own = (try? JSONSerialization.jsonObject(with: Data(Base.read(NSHomeDirectory() + "/.slyed/servers.json").utf8))) as? [Json] ?? []
 		let all = own + ((try? JSONSerialization.jsonObject(with: Data(Base.read(Base.here + "/editor/servers.json").utf8))) as? [Json] ?? []).filter { entry in !own.contains { $0["name"] as? String == entry["name"] as? String } }
 		guard let entry = all.first(where: { ($0["languages"] as? Json)?[ext] != nil || ($0["languages"] as? Json)?[name] != nil }) else {
 			guard Base.run("brew", ["--version"]).code == 0 else { return Base.fail("brew is missing") }

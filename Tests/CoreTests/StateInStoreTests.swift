@@ -18,13 +18,13 @@ private struct Scratch {
 	let pg = clusterHome()
 
 	init() {
-		try? FileManager.default.createDirectory(atPath: root + "/home/.slycbar", withIntermediateDirectories: true)
+		try? FileManager.default.createDirectory(atPath: root + "/home/.slyed", withIntermediateDirectories: true)
 		try? FileManager.default.createDirectory(atPath: root + "/cache", withIntermediateDirectories: true)
 		try? FileManager.default.createDirectory(atPath: root + "/claude/projects/p", withIntermediateDirectories: true)
 	}
 
 	var env: [String: String] {
-		Base.tools().merging(["HOME": home, "SLYCBAR_DB": db, "SLYCBAR_PG": pg, "SLYCBAR_CACHE": cache, "CLAUDE_CONFIG_DIR": claude]) { $1 }
+		Base.tools().merging(["HOME": home, "SLYED_DB": db, "SLYED_PG": pg, "SLYED_CACHE": cache, "CLAUDE_CONFIG_DIR": claude]) { $1 }
 	}
 
 	var slybar: String {

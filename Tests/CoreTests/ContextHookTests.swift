@@ -11,7 +11,7 @@ private struct Hooked {
 	var app: String { root + "/app" }
 	var log: String { root + "/log.jsonl" }
 	var env: [String: String] {
-		Base.tools().merging(["HOME": root + "/home", "SLYCBAR_FROM": "slyed", "SLYCBAR_DB": root + "/store/slycbar.db", "SLYCBAR_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
+		Base.tools().merging(["HOME": root + "/home", "SLYCBAR_FROM": "slyed", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude"]) { $1 }
 	}
 
 	init(state: String = "on") {
@@ -256,8 +256,8 @@ private func context(_ said: String) -> String {
 	#expect(x.prompt().contains("clear now (200k)"))
 }
 
-private let partsOn: Json = ["slyed-graphs@slycbar": true, "slyed-memory@slycbar": true, "slyed-tasks@slycbar": true]
-private let partsOff: Json = ["slyed-graphs@slycbar": false, "slyed-memory@slycbar": false, "slyed-tasks@slycbar": false]
+private let partsOn: Json = ["slyed-graphs@slyed": true, "slyed-memory@slyed": true, "slyed-tasks@slyed": true]
+private let partsOff: Json = ["slyed-graphs@slyed": false, "slyed-memory@slyed": false, "slyed-tasks@slyed": false]
 
 private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	more.merging(held) { $1 } as NSDictionary
@@ -270,7 +270,7 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	try? FileManager.default.createDirectory(atPath: x.app + "/.claude", withIntermediateDirectories: true)
 	Base.write(file, Base.text(["enabledPlugins": ["slycbar@slycbar": false]] as Json))
 	#expect(x.slybar(["project", "on", "--root", x.app]).code == 0)
-	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": Permissions.grants(x.app)] as Json, "enabledPlugins": plugins(partsOn, ["slycbar@slycbar": false, "slyed@slycbar": true])] as NSDictionary)
+	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": Permissions.grants(x.app)] as Json, "enabledPlugins": plugins(partsOn, ["slycbar@slycbar": false, "slyed@slyed": true])] as NSDictionary)
 }
 
 @Test func theInitiatorAsksAFolderNeverAskedAboutAndSaysNothingElse() {
@@ -343,15 +343,15 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	let file = x.app + "/.claude/settings.local.json"
 	#expect(x.slybar(["project", "on", "--root", x.app]).code == 0)
 	let grants = Permissions.grants(x.app)
-	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": grants] as Json, "enabledPlugins": plugins(partsOn, ["slyed@slycbar": true])] as NSDictionary)
+	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": grants] as Json, "enabledPlugins": plugins(partsOn, ["slyed@slyed": true])] as NSDictionary)
 	Base.write(file, "{\"permissions\": {\"allow\": [\"Bash(ls:*)\"]}, \"enabledPlugins\": {\"other@market\": true}}")
 	let kept: Json = ["allow": ["Bash(ls:*)"]]
 	let on = x.slybar(["project", "on", "--root", x.app])
 	#expect(on.code == 0)
 	#expect(!on.out.contains("/reload-plugins"))
-	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": ["Bash(ls:*)"] + grants] as Json, "enabledPlugins": plugins(partsOn, ["other@market": true, "slyed@slycbar": true])] as NSDictionary)
+	#expect(Base.json(file) as NSDictionary == ["permissions": ["allow": ["Bash(ls:*)"] + grants] as Json, "enabledPlugins": plugins(partsOn, ["other@market": true, "slyed@slyed": true])] as NSDictionary)
 	#expect(x.slybar(["project", "off", "--root", x.app]).code == 0)
-	#expect(Base.json(file) as NSDictionary == ["permissions": kept, "enabledPlugins": plugins(partsOff, ["other@market": true, "slyed@slycbar": false])] as NSDictionary)
+	#expect(Base.json(file) as NSDictionary == ["permissions": kept, "enabledPlugins": plugins(partsOff, ["other@market": true, "slyed@slyed": false])] as NSDictionary)
 	#expect(!FileManager.default.fileExists(atPath: x.root + "/claude/settings.json"))
 }
 
@@ -361,22 +361,22 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	let fm = FileManager.default
 	func record(_ version: String) {
 		try? fm.createDirectory(atPath: x.root + "/claude/plugins", withIntermediateDirectories: true)
-		Base.write(x.root + "/claude/plugins/installed_plugins.json", Base.text(["version": 2, "plugins": Dictionary(uniqueKeysWithValues: (["slyed@slycbar", "slyed-init@slycbar"] + Tools.parts.map { Tools.part($0) }).map { ($0, [["scope": "user", "version": version] as Json]) }) as Json] as Json))
+		Base.write(x.root + "/claude/plugins/installed_plugins.json", Base.text(["version": 2, "plugins": Dictionary(uniqueKeysWithValues: (["slyed@slyed", "slyed-init@slyed"] + Tools.parts.map { Tools.part($0) }).map { ($0, [["scope": "user", "version": version] as Json]) }) as Json] as Json))
 	}
 	func generate(_ version: String) {
 		for folder in ["/slyed", "/slyed-init", "/slyed-graphs", "/slyed-memory", "/slyed-tasks"] {
-			try? fm.createDirectory(atPath: x.root + "/home/.slycbar/plugin" + folder + "/.claude-plugin", withIntermediateDirectories: true)
-			Base.write(x.root + "/home/.slycbar/plugin" + folder + "/.claude-plugin/plugin.json", Base.text(["version": version] as Json))
+			try? fm.createDirectory(atPath: x.root + "/home/.slyed/plugin" + folder + "/.claude-plugin", withIntermediateDirectories: true)
+			Base.write(x.root + "/home/.slyed/plugin" + folder + "/.claude-plugin/plugin.json", Base.text(["version": version] as Json))
 		}
 	}
 	#expect(x.slybar(["plugin", "status"], loud: true).out.contains("the slyed plugin is not installed"))
 	record("v1.0-old")
 	generate("v1.0-old")
-	Base.write(x.root + "/claude/settings.json", "{\"enabledPlugins\": {\"slyed@slycbar\": false, \"slyed-init@slycbar\": true}}")
+	Base.write(x.root + "/claude/settings.json", "{\"enabledPlugins\": {\"slyed@slyed\": false, \"slyed-init@slyed\": true}}")
 	let stale = x.slybar(["plugin", "status"], loud: true)
 	#expect(stale.code == 1)
-	#expect(stale.out.contains("slyed@slycbar  installed v1.0-old  generated v1.0-old  user off  project unset in "))
-	#expect(stale.out.contains("slyed-init@slycbar  installed v1.0-old  generated v1.0-old  user on  project unset in "))
+	#expect(stale.out.contains("slyed@slyed  installed v1.0-old  generated v1.0-old  user off  project unset in "))
+	#expect(stale.out.contains("slyed-init@slyed  installed v1.0-old  generated v1.0-old  user on  project unset in "))
 	#expect(stale.out.contains("run slyed plugin install --claude"))
 	let found = try #require(stale.out.range(of: "this checkout carries v2\\.0-[0-9a-f]{12}", options: .regularExpression))
 	let carried = String(stale.out[found].dropFirst("this checkout carries ".count))
@@ -388,14 +388,14 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	#expect(!x.slybar(["project", "on", "--root", x.app]).out.contains("/reload-plugins"))
 	let current = x.slybar(["plugin", "status"], loud: true)
 	#expect(current.code == 0)
-	#expect(current.out.contains("slyed@slycbar  installed \(carried)  generated \(carried)  user off  project on in "))
-	#expect(current.out.contains("slyed-init@slycbar  installed \(carried)  generated \(carried)  user on  project unset in "))
+	#expect(current.out.contains("slyed@slyed  installed \(carried)  generated \(carried)  user off  project on in "))
+	#expect(current.out.contains("slyed-init@slyed  installed \(carried)  generated \(carried)  user on  project unset in "))
 	#expect(current.out.contains("the slyed plugin \(carried) is current for claude"))
 }
 
 @Test func aCallOnAScratchStoreWithTheAccountsOwnHomeNeverInstallsThePlugin() {
-	#expect(Tools.scratch(["SLYCBAR_DB": "/x/slycbar.db"], "/Users/a", "/Users/a"))
-	#expect(!Tools.scratch(["SLYCBAR_DB": "/x/slycbar.db"], "/x/home", "/Users/a"))
+	#expect(Tools.scratch(["SLYED_DB": "/x/slycbar.db"], "/Users/a", "/Users/a"))
+	#expect(!Tools.scratch(["SLYED_DB": "/x/slycbar.db"], "/x/home", "/Users/a"))
 	#expect(!Tools.scratch([:], "/Users/a", "/Users/a"))
 }
 
@@ -406,19 +406,19 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 		try? FileManager.default.removeItem(atPath: x.root)
 	}
 	let fm = FileManager.default
-	let own = [NSHomeDirectory() + "/.slycbar/plugin/slyed/.claude-plugin/plugin.json", NSHomeDirectory() + "/.slycbar/plugin/slyed/hooks/hooks.json"]
+	let own = [NSHomeDirectory() + "/.slyed/plugin/slyed/.claude-plugin/plugin.json", NSHomeDirectory() + "/.slyed/plugin/slyed/hooks/hooks.json"]
 	let before = own.map(Base.modified)
 	func stale() {
-		try? fm.createDirectory(atPath: x.root + "/home/.slycbar/plugin/slyed/.claude-plugin", withIntermediateDirectories: true)
-		Base.write(x.root + "/home/.slycbar/plugin/slyed/.claude-plugin/plugin.json", "{\"version\": \"v1.0-old\"}")
+		try? fm.createDirectory(atPath: x.root + "/home/.slyed/plugin/slyed/.claude-plugin", withIntermediateDirectories: true)
+		Base.write(x.root + "/home/.slyed/plugin/slyed/.claude-plugin/plugin.json", "{\"version\": \"v1.0-old\"}")
 	}
 	stale()
 	let on = x.slybar(["project", "on", "--root", x.app], loud: true)
 	#expect(on.code == 0)
-	#expect(on.out.contains("installed slyed@slycbar, slyed-init@slycbar and slyed-graphs@slycbar, slyed-memory@slycbar, slyed-tasks@slycbar v2.0-"))
+	#expect(on.out.contains("installed slyed@slyed, slyed-init@slyed and slyed-graphs@slyed, slyed-memory@slyed, slyed-tasks@slyed v2.0-"))
 	#expect(on.out.contains("tell the user that /reload-plugins loads it into this session now"))
-	#expect(Base.json(x.root + "/home/.slycbar/plugin/slyed-init/hooks/hooks.json")["hooks"] != nil)
-	#expect(Base.json(x.root + "/claude/settings.json")["enabledPlugins"] as? NSDictionary == ["slyed@slycbar": false, "slyed-init@slycbar": true, "slyed-graphs@slycbar": false, "slyed-memory@slycbar": false, "slyed-tasks@slycbar": false] as NSDictionary)
+	#expect(Base.json(x.root + "/home/.slyed/plugin/slyed-init/hooks/hooks.json")["hooks"] != nil)
+	#expect(Base.json(x.root + "/claude/settings.json")["enabledPlugins"] as? NSDictionary == ["slyed@slyed": false, "slyed-init@slyed": true, "slyed-graphs@slyed": false, "slyed-memory@slyed": false, "slyed-tasks@slyed": false] as NSDictionary)
 	#expect(x.slybar(["plugin", "status"], loud: true).code == 0)
 	x.slybar(["project", "off", "--root", x.app])
 	stale()
@@ -495,7 +495,7 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	#expect(x.slybar(["project", "off", "--root", x.app]).code == 0)
 	let after = Base.json(file)
 	#expect((after["permissions"] as? Json) as NSDictionary? == ["allow": ["Bash(git rm:*)", "Bash(ls:*)"], "deny": ["Bash(curl:*)"]] as NSDictionary)
-	#expect((after["enabledPlugins"] as? Json) as NSDictionary? == plugins(partsOff, ["slyed@slycbar": false]))
+	#expect((after["enabledPlugins"] as? Json) as NSDictionary? == plugins(partsOff, ["slyed@slyed": false]))
 	#expect(x.slybar(["project", "on", "--root", x.app]).code == 0)
 	#expect((fact(x, "managed") as? Json)?["allow"] as? [String] == Array(held.dropFirst()))
 }
@@ -508,14 +508,14 @@ private func plugins(_ held: Json, _ more: Json = [:]) -> NSDictionary {
 	Base.write(file, "{\"enabledPlugins\": {\"mine@market\": true, \"off@market\": false}}")
 	#expect(x.slybar(["project", "on", "--root", x.app, "--plugins", "mine@market,nimon@nimtech,off@market", "--reply", ".claude/rules/answers.md"]).code == 0)
 	let written = Base.json(file)["enabledPlugins"] as? Json ?? [:]
-	#expect(written as NSDictionary == plugins(partsOn, ["mine@market": true, "off@market": false, "nimon@nimtech": true, "slyed@slycbar": true]))
+	#expect(written as NSDictionary == plugins(partsOn, ["mine@market": true, "off@market": false, "nimon@nimtech": true, "slyed@slyed": true]))
 	let raw = x.slybar(["project", "--json", "--root", x.app]).out
 	let shown = Base.parse(raw) ?? [:]
 	#expect(shown["reply"] as? String == ".claude/rules/answers.md")
 	#expect(shown["plugins"] as? [String] == ["mine@market", "nimon@nimtech", "off@market"])
 	#expect((fact(x, "managed") as? Json)?["plugins"] as? [String] == ["nimon@nimtech"])
 	#expect(x.slybar(["project", "off", "--root", x.app]).code == 0)
-	#expect((Base.json(file)["enabledPlugins"] as? Json) as NSDictionary? == plugins(partsOff, ["mine@market": true, "off@market": false, "slyed@slycbar": false]))
+	#expect((Base.json(file)["enabledPlugins"] as? Json) as NSDictionary? == plugins(partsOff, ["mine@market": true, "off@market": false, "slyed@slyed": false]))
 	#expect(x.slybar(["project", "on", "--root", x.app]).code == 0)
 	#expect((Base.json(file)["enabledPlugins"] as? Json)?["nimon@nimtech"] as? Bool == true)
 	#expect(fact(x, "reply") as? String == ".claude/rules/answers.md")

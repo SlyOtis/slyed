@@ -6,18 +6,22 @@ public typealias Json = [String: Any]
 public enum Base {
 	public static let env = ProcessInfo.processInfo.environment
 	public static let home = env["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
-	public static let cache = env["SLYCBAR_CACHE"] ?? (env["XDG_CACHE_HOME"] ?? home + "/.cache") + "/slycbar"
+	public static let cache = env["SLYED_CACHE"] ?? (env["XDG_CACHE_HOME"] ?? home + "/.cache") + "/slyed"
 	public static let tray = cache + "/tray"
 	public static let claude = env["CLAUDE_CONFIG_DIR"] ?? home + "/.claude"
 	public static let config = (env["CLAUDE_CONFIG_DIR"] ?? home) + "/.claude.json"
-	public static let sessions = env["SLYCBAR_SESSIONS"] ?? claude + "/sessions"
+	public static let sessions = env["SLYED_SESSIONS"] ?? claude + "/sessions"
 	public static let main = "Claude Code-credentials"
 	public static let store = "slycbar"
 	public static let api = "https://api.anthropic.com/api/oauth"
 	public static let token = "https://platform.claude.com/v1/oauth/token"
 	public static let client = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-	public static let editApp = home + "/Applications/Slyed.app"
-	public static let plugin = home + "/.slycbar/plugin"
+	/// Slyed's own folder: its store, its PostgreSQL cluster under pg, its plugin and the checkout file home.
+	public static let data = home + "/.slyed"
+	/// The installed Slyed.app: the bundle a packed build runs from, else the one `slyed install` writes.
+	public static var packed: Bool { here.hasSuffix(".app/Contents/Resources") }
+	public static var editApp: String { packed ? String(here.dropLast("/Contents/Resources".count)) : home + "/Applications/Slyed.app" }
+	public static let plugin = data + "/plugin"
 	public static let agent = "no.slytech.slycbar"
 	public static let plist = home + "/Library/LaunchAgents/no.slytech.slycbar.plist"
 	public static let bin = home + "/.local/bin/slyed"
@@ -26,10 +30,16 @@ public enum Base {
 	public static let edPlist = home + "/Library/LaunchAgents/no.slytech.slyed.plist"
 
 	public static let here: String = {
-		if let set = env["SLYBAR_HOME"] {
+		if let set = env["SLYED_HOME"] {
 			return set
 		}
 		let real = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
+		if let app = real.range(of: ".app/Contents/") {
+			let resources = String(real[..<app.lowerBound]) + ".app/Contents/Resources"
+			if FileManager.default.fileExists(atPath: resources + "/skills") {
+				return resources
+			}
+		}
 		var at = (real as NSString).deletingLastPathComponent
 		while at.count > 1 {
 			if FileManager.default.fileExists(atPath: at + "/Package.swift") {
@@ -37,8 +47,7 @@ public enum Base {
 			}
 			at = (at as NSString).deletingLastPathComponent
 		}
-		let file = (real as NSString).lastPathComponent.hasPrefix("slyed") ? "/.slycbar/slyed-home" : "/.slycbar/home"
-		return (try? String(contentsOfFile: home + file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? FileManager.default.currentDirectoryPath
+		return (try? String(contentsOfFile: data + "/home", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? FileManager.default.currentDirectoryPath
 	}()
 
 	public static var now: Double { Date().timeIntervalSince1970 }
@@ -58,7 +67,7 @@ public enum Base {
 
 	public static func notify(_ view: String, _ root: String) {
 		guard env["SLYCBAR_FROM"] != "slyed" else { return }
-		DistributedNotificationCenter.default().postNotificationName(Notification.Name("slycbar.changed"), object: view + "\t" + root, userInfo: nil, deliverImmediately: true)
+		DistributedNotificationCenter.default().postNotificationName(Notification.Name("slyed.changed"), object: view + "\t" + root, userInfo: nil, deliverImmediately: true)
 	}
 
 	public static func say(_ text: String) {

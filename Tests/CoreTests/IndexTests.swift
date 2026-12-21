@@ -752,9 +752,9 @@ func names(_ parsed: Parsed, _ kind: String) -> [String] {
 
 @Test func aStoreOutsideTheHomeDoesNotReadTheRealHome() throws {
 	#expect(Tools.apart("/tmp/x/slycbar.db", [:], "/Users/a"))
-	#expect(Tools.apart("/Users/a/.slycbar/slycbar.db", ["SLYCBAR_DB": "/tmp/x/slycbar.db"], "/Users/a"))
-	#expect(!Tools.apart("/Users/a/.slycbar/slycbar.db", [:], "/Users/a"))
-	#expect(!Tools.apart("/tmp/x/slycbar.db", ["SLYCBAR_DB": "/tmp/x/slycbar.db", "SLYCBAR_CACHE": "/tmp/x/cache"], "/Users/a"))
+	#expect(Tools.apart("/Users/a/.slyed/slyed.db", ["SLYED_DB": "/tmp/x/slycbar.db"], "/Users/a"))
+	#expect(!Tools.apart("/Users/a/.slyed/slyed.db", [:], "/Users/a"))
+	#expect(!Tools.apart("/tmp/x/slycbar.db", ["SLYED_DB": "/tmp/x/slycbar.db", "SLYED_CACHE": "/tmp/x/cache"], "/Users/a"))
 
 	let dir = NSTemporaryDirectory() + "slycbar-apart-\(getpid())-\(UInt32.random(in: 0..<1_000_000))"
 	defer { try? FileManager.default.removeItem(atPath: dir) }

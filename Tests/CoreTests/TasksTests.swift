@@ -205,7 +205,7 @@ final class Served {
 	var checkout: String { git(app, ["rev-parse", "--show-toplevel"]) }
 	var env: [String: String] {
 		let identity = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]
-		let scratch = ["HOME": root + "/home", "SLYCBAR_DB": root + "/store/slycbar.db", "SLYCBAR_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude", "SLYCBAR_CLAUDE": root + "/fake-claude.sh"].merging(["SLYCBAR_PG": pg]) { $1 }
+		let scratch = ["HOME": root + "/home", "SLYED_DB": root + "/store/slycbar.db", "SLYED_CACHE": root + "/cache", "CLAUDE_CONFIG_DIR": root + "/claude", "SLYCBAR_CLAUDE": root + "/fake-claude.sh"].merging(["SLYED_PG": pg]) { $1 }
 		return Base.tools().merging(identity) { $1 }.merging(scratch) { $1 }
 	}
 
@@ -590,13 +590,13 @@ private func stored(_ x: Served) -> Store? {
 	#expect(off.contains("it takes effect when the session is restarted"))
 	var held = Base.json(file)
 	let plugins = held["enabledPlugins"] as? Json
-	#expect(plugins?["slyed@slycbar"] as? Bool == false)
+	#expect(plugins?["slyed@slyed"] as? Bool == false)
 	#expect(plugins?["other@market"] as? Bool == true)
 	#expect((held["permissions"] as? Json)?["allow"] as? [String] == ["Bash(ls:*)"])
 	#expect(x.slybar(["project"]).out.contains("off"))
 	try #require(x.must(["project", "on"]) != nil)
 	held = Base.json(file)
-	#expect((held["enabledPlugins"] as? Json)?["slyed@slycbar"] as? Bool == true)
+	#expect((held["enabledPlugins"] as? Json)?["slyed@slyed"] as? Bool == true)
 	#expect((held["enabledPlugins"] as? Json)?["other@market"] as? Bool == true)
 	Base.write(file, "not json")
 	let refused = x.slybar(["project", "off"])
@@ -1287,7 +1287,7 @@ private func mcp(_ x: Served, _ tool: String, in dir: String? = nil) -> String? 
 	let off = x.slybar(["project", "off"], in: plain)
 	#expect(off.code == 0)
 	let held = Base.json(plain + "/.claude/settings.local.json")
-	#expect((held["enabledPlugins"] as? Json)?["slyed@slycbar"] as? Bool == false)
+	#expect((held["enabledPlugins"] as? Json)?["slyed@slyed"] as? Bool == false)
 	#expect(x.slybar(["project"], in: plain).out.contains("off"))
 	let events: [(String, Json)] = [("SessionStart", [:]), ("UserPromptSubmit", ["prompt": "go on"]), ("Stop", [:]), ("SubagentStop", [:]), ("PreToolUse", polling),
 		("PreToolUse", ["tool_name": "Write", "tool_input": ["file_path": plain + "/a.txt", "content": "x"] as Json]), ("PostToolUse", ["tool_name": "Bash", "tool_input": ["command": "ls"] as Json, "tool_response": ["stdout": "a", "stderr": ""] as Json])]
@@ -1300,7 +1300,7 @@ private func mcp(_ x: Served, _ tool: String, in dir: String? = nil) -> String? 
 		#expect(mcp(x, tool, in: plain) == "slycbar is off in " + plain)
 	}
 	#expect(x.slybar(["project", "on"], in: plain).code == 0)
-	#expect((Base.json(plain + "/.claude/settings.local.json")["enabledPlugins"] as? Json)?["slyed@slycbar"] as? Bool == true)
+	#expect((Base.json(plain + "/.claude/settings.local.json")["enabledPlugins"] as? Json)?["slyed@slyed"] as? Bool == true)
 	#expect(!told("SessionStart").contains("slyed project off --root"))
 	#expect(mcp(x, "review_status", in: plain) == "no review 1")
 }
@@ -1437,7 +1437,7 @@ private func mcp(_ x: Served, _ tool: String, in dir: String? = nil) -> String? 
 	bare.git(bare.root, ["init", "-q", "-b", "main", "app"])
 	bare.commit(bare.app, "a.txt")
 	try #require(bare.must(["project", "on"]) != nil)
-	let none = Base.run("/bin/sh", ["-c", "exec \"$0\" \"$@\" 2>&1", (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent + "/slyed", "tasks", "board"], dir: bare.app, env: bare.env.filter { $0.key != "SLYCBAR_PG" })
+	let none = Base.run("/bin/sh", ["-c", "exec \"$0\" \"$@\" 2>&1", (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent + "/slyed", "tasks", "board"], dir: bare.app, env: bare.env.filter { $0.key != "SLYED_PG" })
 	#expect(none.code == 1 && none.out.contains("tasks: the graph store of") && none.out.contains("is not kept"))
 }
 

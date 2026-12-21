@@ -365,7 +365,7 @@ enum History {
 		guard let store = Index.open(), let project = Index.project(store, root, create: true) else { return Base.fail("index: cannot open \(Index.database)", 1) }
 		let revs = Base.run("/usr/bin/git", ["-C", root, "rev-list"] + (named["all"] != nil ? ["--reverse", "--topo-order"] : ["-n", String(count)]) + ["HEAD"])
 		guard revs.code == 0 else { return Base.fail("index: \(root) has no commits to record", 1) }
-		if Index.graph() == nil { Base.say("history: the graph store of \(Index.database) is not kept, file content is not recorded; SLYCBAR_PG names a cluster") }
+		if Index.graph() == nil { Base.say("history: the graph store of \(Index.database) is not kept, file content is not recorded; SLYED_PG names a cluster") }
 		if let failed = run(store, project, root, revs.out.split(separator: "\n").map(String.init)) { return Base.fail("index: cannot record \(failed)", 1) }
 		return 0
 	}
@@ -389,7 +389,7 @@ enum History {
 		let tree = named["tree"]
 		guard tree == nil ? (1...2).contains(words.count) : words.count == 1 else { return Base.fail(Index.usage, 2) }
 		guard let (_, project) = Index.opened(root) else { return 1 }
-		guard let graph = Index.graph() else { return Base.fail("index: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+		guard let graph = Index.graph() else { return Base.fail("index: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 		let fm = FileManager.default
 		if let tree {
 			guard let sha = commit(graph, project, tree) else { return 1 }
@@ -439,7 +439,7 @@ enum History {
 		let (named, words) = Base.options(args)
 		guard words.count == 1 else { return Base.fail(Index.usage, 2) }
 		guard let (_, project) = Index.opened(root) else { return 1 }
-		guard let graph = Index.graph() else { return Base.fail("index: the graph store of \(Index.database) is not kept, SLYCBAR_PG names its folder", 1) }
+		guard let graph = Index.graph() else { return Base.fail("index: the graph store of \(Index.database) is not kept, SLYED_PG names its folder", 1) }
 		let path = words[0].hasPrefix("./") ? String(words[0].dropFirst(2)) : words[0]
 		let found = graph.rows("SELECT f.commit_sha, to_char(f.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), coalesce(n.attrs ->> 'author', ''), coalesce(n.attrs ->> 'subject', ''), f.hash FROM file_revisions f LEFT JOIN nodes n ON n.project = f.project AND n.kind = 'commit' AND n.id = f.commit_sha WHERE f.project = $1::int AND f.path = $2::text ORDER BY f.at DESC, f.seq DESC", [project, path])
 		guard !found.isEmpty else { return Base.fail("index: \(path) has no revision in the store", 1) }

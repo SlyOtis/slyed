@@ -5608,9 +5608,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	@objc func helpPage(_ sender: Any?) {
-		let path = NSHomeDirectory() + "/.slycbar/plugin/skills/slycbar/SKILL.md"
+		let path = NSHomeDirectory() + "/.slyed/plugin/slyed/skills/slyed/SKILL.md"
 		guard FileManager.default.fileExists(atPath: path) else {
-			model.status = "the slycbar plugin is not installed, run slyed install"
+			model.status = "the Slyed plugin is not installed, run slyed install"
 			return
 		}
 		show(path)
@@ -6345,7 +6345,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			}
 		}
 		easing = model.$screen.combineLatest(model.$mode, model.$file, model.$canvas).receive(on: DispatchQueue.main).sink { [unowned self] screen, mode, file, canvas in self.syncCanvas(Model.dialogs.contains(screen) ? "" : screen, mode, file, canvas) }
-		heeding = DistributedNotificationCenter.default().addObserver(forName: Notification.Name("slycbar.changed"), object: nil, queue: .main) { [unowned self] note in
+		heeding = DistributedNotificationCenter.default().addObserver(forName: Notification.Name("slyed.changed"), object: nil, queue: .main) { [unowned self] note in
 			let parts = (note.object as? String ?? "").components(separatedBy: "\t")
 			if parts.count == 2, parts[0] == "pulls" {
 				self.arrived()
@@ -6480,5 +6480,5 @@ extension Host {
 }
 
 func tell(_ message: String) {
-	DistributedNotificationCenter.default().postNotificationName(Notification.Name("slycbar.changed"), object: message, userInfo: nil, deliverImmediately: true)
+	DistributedNotificationCenter.default().postNotificationName(Notification.Name("slyed.changed"), object: message, userInfo: nil, deliverImmediately: true)
 }

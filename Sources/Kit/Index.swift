@@ -2,7 +2,7 @@ import Foundation
 import Store
 
 public enum Index {
-	public static var database = Base.env["SLYCBAR_DB"] ?? Base.home + "/.slycbar/slycbar.db"
+	public static var database = Base.env["SLYED_DB"] ?? Base.data + "/slyed.db"
 	public static var opened: Store?
 	public static var opening: ((Store) -> Void)?
 

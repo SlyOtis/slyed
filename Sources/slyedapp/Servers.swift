@@ -12,7 +12,7 @@ final class Servers {
 
 	init() {
 		let data = FileManager.default.contents(atPath: pages + "/servers.json") ?? Data("[]".utf8)
-		let own = (FileManager.default.contents(atPath: NSHomeDirectory() + "/.slycbar/servers.json").flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]] ?? []).compactMap(Entry.init)
+		let own = (FileManager.default.contents(atPath: NSHomeDirectory() + "/.slyed/servers.json").flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]] ?? []).compactMap(Entry.init)
 		entries = own + ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []).compactMap(Entry.init).filter { entry in !own.contains { $0.name == entry.name } }
 	}
 

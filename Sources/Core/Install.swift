@@ -58,8 +58,8 @@ enum Install {
 		try? fm.removeItem(atPath: Base.bin)
 		try? fm.copyItem(atPath: Base.here + "/.build/release/slyed", toPath: Base.bin)
 		Bundler.shim()
-		try? fm.createDirectory(atPath: Base.home + "/.slycbar", withIntermediateDirectories: true)
-		Base.write(Base.home + "/.slycbar/slyed-home", Base.here + "\n")
+		try? fm.createDirectory(atPath: Base.data, withIntermediateDirectories: true)
+		Base.write(Base.data + "/home", Base.here + "\n")
 
 		try? fm.createDirectory(atPath: (Base.edPlist as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 		Base.write(Base.edPlist, Bundler.info([("Label", Base.edAgent),

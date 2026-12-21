@@ -30,7 +30,7 @@ private let sharedCluster: String = {
 	return home
 }()
 
-let sqliteStore = (ProcessInfo.processInfo.environment["SLYCBAR_STORE"] ?? "").isEmpty
+let sqliteStore = (ProcessInfo.processInfo.environment["SLYED_STORE"] ?? "").isEmpty
 
 func storeSteps(_ store: Store) -> Int {
 	store.postgres ? Store.tables.count : Store.migrations.count
@@ -64,7 +64,7 @@ func clusterDiscard(_ home: String) {
 
 private func slybar(_ args: [String], _ home: String) -> (code: Int32, out: String) {
 	let products = (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent
-	return Base.run(products + "/slyed", args, env: Base.tools().merging(["SLYCBAR_PG": home, "SLYCBAR_DB": home + "-db/slycbar.db", "HOME": home + "-home"]) { $1 })
+	return Base.run(products + "/slyed", args, env: Base.tools().merging(["SLYED_PG": home, "SLYED_DB": home + "-db/slycbar.db", "HOME": home + "-home"]) { $1 })
 }
 
 private func awaited(_ what: () -> Bool) -> Bool {
@@ -233,7 +233,7 @@ extension GraphStoreTests {
 		let project = try #require(Index.project(store, root, create: true))
 		#expect(store.exec("UPDATE projects SET state = 'on' WHERE id = ?", [project]))
 		let products = (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent + "/slyed"
-		let env = Base.tools().merging(["SLYCBAR_PG": home, "SLYCBAR_DB": file, "HOME": home + "-home"]) { $1 }
+		let env = Base.tools().merging(["SLYED_PG": home, "SLYED_DB": file, "HOME": home + "-home"]) { $1 }
 		func cli(_ args: [String]) -> (code: Int32, out: Data, err: String) {
 			captured(products, args, env, root)
 		}

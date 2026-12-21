@@ -29,9 +29,9 @@ import WebKit
 import WidgetKit
 import Chrome
 
-let cache = (ProcessInfo.processInfo.environment["SLYCBAR_CACHE"] ?? NSHomeDirectory() + "/.cache/slycbar") + "/editor"
+let cache = (ProcessInfo.processInfo.environment["SLYED_CACHE"] ?? NSHomeDirectory() + "/.cache/slyed") + "/editor"
 let pages = (Bundle.main.resourcePath ?? "") + "/editor"
-let database = ProcessInfo.processInfo.environment["SLYCBAR_DB"] ?? NSHomeDirectory() + "/.slycbar/slycbar.db"
+let database = ProcessInfo.processInfo.environment["SLYED_DB"] ?? NSHomeDirectory() + "/.slyed/slyed.db"
 
 let probing = #"""
 (function () { if (window.top !== window) return; var arm = (function (root, send, own) {

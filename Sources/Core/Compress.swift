@@ -24,7 +24,7 @@ enum Compress {
 		pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: with)
 	}
 
-	static let file = Base.home + "/.slycbar/pipelines.json"
+	static let file = Base.data + "/pipelines.json"
 	static let builtin = #"""
 [
 	{"name": "go", "match": "^go\\s+(test|build|vet)\\b", "steps": ["go"]},

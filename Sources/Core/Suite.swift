@@ -3,12 +3,12 @@ import Kit
 import Store
 
 extension Tools {
-	public static let full = "slyed@slycbar"
-	static let initiator = "slyed-init@slycbar"
-	static let retired = ["slycbar-init@slycbar"]
+	public static let full = "slyed@slyed"
+	static let initiator = "slyed-init@slyed"
+	static let retired: [String] = []
 	/// The parts of Slyed a folder switches on one by one: each is its own plugin and carries only its hooks.
 	public static let parts = ["graphs", "memory", "tasks"]
-	public static func part(_ name: String) -> String { "slyed-\(name)@slycbar" }
+	public static func part(_ name: String) -> String { "slyed-\(name)@slyed" }
 	static var partPlugins: [String] { parts.map(part) }
 
 	/// The version of the Slyed plugins this checkout carries.
@@ -27,22 +27,8 @@ extension Tools {
 	}
 
 	static func migrate() {
-		let entries = (Base.json(Base.claude + "/plugins/installed_plugins.json")["plugins"] as? Json)?[Side.slycbar.plugin] as? [Json] ?? []
-		for entry in entries where entry["scope"] as? String != "user" && (entry["version"] as? String ?? "").hasPrefix("v1.") {
-			guard let path = entry["projectPath"] as? String, FileManager.default.fileExists(atPath: path) else { continue }
-			Base.run("/bin/sh", ["-c", "claude plugin uninstall \"$0\" --scope \"$1\" 2>&1", Side.slycbar.plugin, entry["scope"] as? String ?? "local"], dir: path)
-		}
 		let roots = Index.open()?.rows("SELECT root FROM projects").map { $0.text(0) } ?? []
 		for root in roots {
-			for file in [root + "/.claude/settings.local.json", root + "/.claude/settings.json"] {
-				guard let was = switched(Side.slycbar.plugin, file), switched(full, file) == nil else { continue }
-				_ = merge(file) { all in
-					var plugins = all["enabledPlugins"] as? Json ?? [:]
-					plugins[full] = was
-					plugins[Side.slycbar.plugin] = nil
-					all["enabledPlugins"] = plugins
-				}
-			}
 			// A folder that had the one plugin on keeps the parts it has on now: a plugin for each, on or off as the store says.
 			for file in [root + "/.claude/settings.local.json", root + "/.claude/settings.json"] {
 				guard let was = switched(full, file) else { continue }

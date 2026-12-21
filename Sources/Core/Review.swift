@@ -336,7 +336,7 @@ public enum Review {
 	}
 
 	static func show(_ id: Int) -> Int32 {
-		guard Base.env["SLYCBAR_CACHE"] == nil else { return 0 }
+		guard Base.env["SLYED_CACHE"] == nil else { return 0 }
 		guard FileManager.default.fileExists(atPath: Base.editApp) else { return Base.fail("Slyed is not installed, run slyed install") }
 		return Base.run("/usr/bin/open", ["slyed://review?plan=\(id)"]).code
 	}

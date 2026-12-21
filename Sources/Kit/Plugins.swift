@@ -1,7 +1,7 @@
 import Foundation
 import Store
 
-/// The plugins one product installs: written under ~/.slycbar/plugin, listed in its marketplace and switched at user scope.
+/// The plugins one product installs: written under ~/.slyed/plugin, listed in its marketplace and switched at user scope.
 public struct Suite {
 	public let side: Side
 	/// The plugin ids in order; the first carries the skills and the mcp server to every host but claude.
@@ -86,7 +86,7 @@ extension Tools {
 		for line in Base.read(path).split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
 			let trimmed = line.trimmingCharacters(in: .whitespaces)
 			if trimmed.hasPrefix("[") {
-				skip = ["slycbar", server].contains { trimmed == "[mcp_servers.\($0)]" || trimmed.hasPrefix("[mcp_servers.\($0).") }
+				skip = trimmed == "[mcp_servers.\(server)]" || trimmed.hasPrefix("[mcp_servers.\(server).")
 			}
 			if !skip {
 				kept.append(line)
@@ -148,7 +148,7 @@ extension Tools {
 			}
 		}
 		try? fm.createDirectory(atPath: dir + "/.claude-plugin", withIntermediateDirectories: true)
-		Base.write(path, Base.text(["name": "slycbar", "description": "The slycbar and Slyed plugins this checkout carries.", "owner": ["name": "Slytech"], "plugins": listed] as Json, pretty: true))
+		Base.write(path, Base.text(["name": "slyed", "description": "The Slyed plugins this checkout carries.", "owner": ["name": "Slytech"], "plugins": listed] as Json, pretty: true))
 	}
 
 	static func claude(_ step: [String]) -> String? {
@@ -182,7 +182,7 @@ extension Tools {
 	}
 
 	public static func scratch(_ env: [String: String], _ home: String, _ own: String) -> Bool {
-		env["SLYCBAR_DB"] != nil && home == own
+		env["SLYED_DB"] != nil && home == own
 	}
 
 
@@ -196,7 +196,7 @@ extension Tools {
 			guard Base.run("claude", ["--version"]).code == 0 else { return Base.fail("claude is missing") }
 			suite.before()
 			plugins(Base.plugin, carried, suite)
-			var steps = [["marketplace", "add", Base.plugin], ["marketplace", "update", "slycbar"]]
+			var steps = [["marketplace", "add", Base.plugin], ["marketplace", "update", "slyed"]]
 			for plugin in suite.plugins {
 				steps += [["install", plugin, "--scope", "user"], ["update", plugin, "--scope", "user"]]
 			}
@@ -233,7 +233,7 @@ extension Tools {
 			guard merged else { return Base.fail("\(path) is not json and is left as it is") }
 		case "gemini":
 			guard Base.shell("command -v gemini") == 0 else { return Base.fail("gemini is missing") }
-			let dir = Base.home + "/.slycbar/gemini-" + side.rawValue
+			let dir = Base.data + "/gemini-" + side.rawValue
 			try? fm.createDirectory(atPath: dir + "/hooks", withIntermediateDirectories: true)
 			skills(dir, suite.carried)
 			Base.write(dir + "/hooks/hooks.json", Base.text(["hooks": suite.hooks(host, main)] as Json, pretty: true))
@@ -250,7 +250,6 @@ extension Tools {
 			let merged = merge(path) { all in
 				var mcp = all["mcp"] as? Json ?? [:]
 				var servers = mcp["servers"] as? Json ?? [:]
-				servers["slycbar"] = nil
 				servers[named.name] = ["type": "local", "command": [side.bin, "mcp"]] as Json
 				mcp["servers"] = servers
 				all["mcp"] = mcp
@@ -262,7 +261,6 @@ extension Tools {
 			let path = host == "desktop" ? Base.home + "/Library/Application Support/Claude/claude_desktop_config.json" : Base.home + "/.gemini/config/mcp_config.json"
 			let merged = merge(path) { all in
 				var servers = all["mcpServers"] as? Json ?? [:]
-				servers["slycbar"] = nil
 				servers[named.name] = server
 				all["mcpServers"] = servers
 			}

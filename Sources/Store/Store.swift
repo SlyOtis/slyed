@@ -2691,12 +2691,17 @@ public final class Store {
 
 	public static func live(_ path: String) -> Bool {
 		let kept = resolved(path)
-		return homes.contains { kept == resolved($0 + "/.slycbar/slycbar.db") || kept == resolved($0 + "/.slycbar/pg") }
+		return homes.contains { kept == resolved($0 + "/.slyed/slyed.db") || kept == resolved($0 + "/.slyed/pg") }
 	}
 
 	public static var installed: Bool {
 		let running = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
-		return homes.contains { running == resolved($0 + "/.local/bin/slyed") || running == resolved($0 + "/.local/bin/slycbar") || running == resolved($0 + "/Applications/slycbar.app/Contents/MacOS/slycbar") || running == resolved($0 + "/Applications/Slyed.app/Contents/MacOS/slyed") }
+		return homes.contains { home in
+			// A packed install links ~/.local/bin/slyed to the helper inside Slyed.app, so that helper and the app beside it are installed too.
+			let linked = URL(fileURLWithPath: home + "/.local/bin/slyed").resolvingSymlinksInPath().path
+			let app = linked.hasSuffix(".app/Contents/Helpers/slyed") ? String(linked.dropLast("/Helpers/slyed".count)) + "/MacOS/slyed" : nil
+			return running == resolved(home + "/.local/bin/slyed") || running == linked || running == app || running == resolved(home + "/Applications/Slyed.app/Contents/MacOS/slyed")
+		}
 	}
 
 	static func mismatch(_ path: String, _ at: Int, _ knows: Int) {
@@ -2711,7 +2716,7 @@ public final class Store {
 			guard let home = GraphStore.home(path), FileManager.default.fileExists(atPath: Cluster(home).mark) else { return nil }
 			return home
 		}
-		guard let home = ProcessInfo.processInfo.environment["SLYCBAR_STORE"], !home.isEmpty else { return nil }
+		guard let home = ProcessInfo.processInfo.environment["SLYED_STORE"], !home.isEmpty else { return nil }
 		return home
 	}
 
