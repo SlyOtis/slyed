@@ -103,7 +103,7 @@ components:
 
 **Creative North Star: "A dark, quiet instrument panel: translucent panes over the desktop, one copper accent."**
 
-Slyed is a native macOS editor and control surface, built in SwiftUI and AppKit, dark only. Its mode is Operate: dense, scannable and quiet. Every colour and radius is a token on `enum Ink` (`Sources/slyed/Ink.swift`), and a view never writes a raw colour or radius.
+Slyed is a native macOS editor and control surface, built in SwiftUI and AppKit, dark only. Its mode is Operate: dense, scannable and quiet. Every colour and radius is a token on `enum Ink` (`Sources/slyedapp/Ink.swift`), and a view never writes a raw colour or radius.
 
 Pages are black-tinted panes laid over the desktop. Content sits in faint tiles on the pane, and the only colour that is not white or black at some opacity is copper, which marks what is on, chosen or the user's.
 
@@ -158,7 +158,7 @@ White and black at fixed opacities for structure, one copper accent, five state 
 
 ## Layout
 
-A page is the `Screen` modifier (`Sources/slyed/Screen.swift`): padding 10, `pane` fill, `card` radius, 1 pt `line` border, content aligned top leading.
+A page is the `Screen` modifier (`Sources/slyedapp/Screen.swift`): padding 10, `pane` fill, `card` radius, 1 pt `line` border, content aligned top leading.
 
 Its first row is the header, spacing 7: accent SF Symbol at 12 pt, title, a `dim` 11 pt subtitle, a spacer, the page's controls, and the close `xmark` `Icon` last. Below it is one ScrollView. In it, each section is a section head followed by an adaptive grid of tiles (minimum 240 pt, spacing 8 across and 6 down). A tile is padding 6, `tile` fill, `row` radius: the label, a `dim` description, and the control at the trailing edge. Vertical rhythm is 4 to 6.
 

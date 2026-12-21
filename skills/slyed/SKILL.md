@@ -1,6 +1,6 @@
 ---
 name: slyed
-description: Drives Slyed, the code editor of Claude Code on this Mac, through its slyed cli and the slyed MCP tools. Use when asked to open a file or folder in Slyed, to show or highlight an exact line or range of a file to the user, in plan mode to put the intended changes before the user as real proposed file contents for review in Slyed, wait for the review, read back their decisions, comments, questions and guidance and revise the plan, to compare two files side by side, to open the tray, to read the Claude accounts with their 5h, 7d and fable limits, the running sessions or the machine's cpu, memory and disk, to switch or refresh a Claude account, to see which running sessions are working, blocked or idle and why, to read what a session last said, send it a message or wait for it to reach a state, or to rebuild and reinstall slycbar.
+description: Drives Slyed, the code editor of Claude Code on this Mac, through its slyed cli and the slyed MCP tools. Use when asked to open a file or folder in Slyed, to show or highlight an exact line or range of a file to the user, in plan mode to put the intended changes before the user as real proposed file contents for review in Slyed, wait for the review, read back their decisions, comments, questions and guidance and revise the plan, to compare two files side by side, to send a message into a running session, or to rebuild and reinstall Slyed.
 allowed-tools: Bash(slyed *), mcp__plugin_slyed_slyed__review_open, mcp__plugin_slyed_slyed__review_status, mcp__plugin_slyed_slyed__review_wait
 ---
 
@@ -30,7 +30,7 @@ A plan is real proposed file contents, never prose alone. Slyed, the editor, cut
 
 ### In plan mode
 
-1. Research, then put the intended changes up with the slyed MCP tool `review_open` (`mcp__plugin_slyed_slyed__review_open`): `title`, and `changes`, each with `title`, `why`, the absolute target `path` and the full proposed `contents`, or `proposed`, the absolute path of a file that holds them. slycbar keeps each proposed text in the review and returns the review id. Without the MCP tool: `slyed review - <<'EOF'` with the same json on stdin.
+1. Research, then put the intended changes up with the slyed MCP tool `review_open` (`mcp__plugin_slyed_slyed__review_open`): `title`, and `changes`, each with `title`, `why`, the absolute target `path` and the full proposed `contents`, or `proposed`, the absolute path of a file that holds them. Slyed keeps each proposed text in the review and returns the review id. Without the MCP tool: `slyed review - <<'EOF'` with the same json on stdin.
 2. Wait with `review_wait` and the review id (`slyed review <id> wait [seconds]`), for 1 to 3600 seconds, 600 by default; any other number is refused. It returns when the user sends the review, with `state` `sent` or `approved`, or with `waited` set when nothing came.
 3. On `sent`, read every comment with `review_status` (`slyed review <id> status`). Answer each question in that comment's `answer` field, rewrite the proposals, and call `review_open` again with the same `plan`, the review id, the revised `changes`, and the `comments` with their answers (`slyed review <id> put` with the review on stdin). The round goes up by one and the state back to `open`; a change whose proposed contents did not change keeps its status. Then wait again.
 4. Call ExitPlanMode only when every change is accepted or the state is `approved`. The plugin's hook on ExitPlanMode refuses it while the review is open, with the counts and what to do; when the session never put a plan up, it refuses once with a reminder and lets the second call through, for a plan that changes no file. `SLYCBAR_PLAN=off` in the environment or in the checkout's `.env` turns the hook off.
@@ -96,8 +96,10 @@ Keys: ⇧⌘R open the review; ⌥↓ and ⌥↑, or ⌥⌘] and ⌥⌘[, next a
 
 ## Act
 
-1. `slyed install` builds and installs `~/Applications/Slyed.app`, the editor only, makes it the default for text and source files, places the cli at `~/.local/bin/slyed` and the launch agent `no.slytech.slyed`, which keeps Slyed running in the background at login with the graph store owner, the loop tick and the pull request fetch. It migrates the live store with the installed binary, printing `store: <path> moved from step N to M`. A SQLite live store stays SQLite and install prints `store: <path> stays SQLite, slyed install --cutover or slyed store cutover moves it to PostgreSQL`; `slyed install --cutover` runs `slyed store cutover` after the migration and exits 1 when it is refused. It refuses to install a build older than the store. Where the old launch agent `no.slytech.slycbar` still ran Slyed as the tray, it is removed and install says to run `slycbar install`.
-2. `slyed plugin install` installs the `slyed` MCP server (`slyed mcp`, stdio) with `review_open`, `review_status`, `review_wait`, `plan`, `run`, `ask` and `answer`, the Slyed skills and the Slyed hooks for the one host it finds, and lists the hosts when it finds several; `--claude`, `--codex`, `--gemini`, `--opencode`, `--desktop`, `--chatgpt`, `--antigravity` and `--cursor` pick the host. Claude Code gets `slyed@slycbar` (the skills and the MCP server), `slyed-init@slycbar` and one plugin for each part, `slyed-graphs@slycbar`, `slyed-memory@slycbar` and `slyed-tasks@slycbar`, from the `slycbar` marketplace under `~/.slycbar/plugin`, all at user scope, the initiator on there and the rest off. A part plugin carries only the hooks of that part. The install takes the old plugins over: `slycbar-init@slycbar` is uninstalled, and every folder the store knows that held `slycbar@slycbar` holds `slyed@slycbar` with the same value, and every folder that held `slyed@slycbar` on gets the plugin of each part it has on now. It exits 1 and names the step when a `claude plugin` step fails. `slyed plugin status` prints for each of the two plugins the version Claude Code has installed, the version generated, and whether it is on at user level and in the current folder.
+Slyed is its own repo, `SlyOtis/slyed`, built on the tagged `SlyOtis/slycore` package for the store, the base and the chrome; slycbar, the machine side, is the repo `SlyOtis/slycbar`. Rebuild and reinstall is `just install` in the Slyed checkout, which runs `swift run -c release slyed install`.
+
+1. `slyed install` builds and installs `~/Applications/Slyed.app`, the editor only, makes it the default for text and source files, places the cli at `~/.local/bin/slyed` and the launch agent `no.slytech.slyed`, which keeps Slyed running in the background at login with the graph store owner, the loop tick and the pull request fetch. It migrates the live store with the installed binary, printing `store: <path> moved from step N to M`, and records the checkout it was built from in `~/.slycbar/slyed-home`. A SQLite live store stays SQLite and install prints `store: <path> stays SQLite, slyed install --cutover or slyed store cutover moves it to PostgreSQL`; `slyed install --cutover` runs `slyed store cutover` after the migration and exits 1 when it is refused. It refuses to install a build older than the store. Where the old launch agent `no.slytech.slycbar` still ran Slyed as the tray, it is removed and install says to run `slycbar install`.
+2. `slyed plugin install` installs the `slyed` MCP server (`slyed mcp`, stdio) with `review_open`, `review_status`, `review_wait`, `plan`, `run`, `ask` and `answer`, the Slyed skills and the Slyed hooks for the one host it finds, and lists the hosts when it finds several; `--claude`, `--codex`, `--gemini`, `--opencode`, `--desktop`, `--chatgpt`, `--antigravity` and `--cursor` pick the host. Claude Code gets `slyed@slycbar` (the skills and the MCP server), `slyed-init@slycbar` and one plugin for each part, `slyed-graphs@slycbar`, `slyed-memory@slycbar` and `slyed-tasks@slycbar`, from the `slycbar` marketplace under `~/.slycbar/plugin`, all at user scope, the initiator on there and the rest off. The marketplace is shared with slycbar: the install writes only the Slyed plugins into it and keeps slycbar's entry, and `slyed@slycbar` carries every skill folder of the repo's `skills/`. A part plugin carries only the hooks of that part. The install takes the old plugins over: `slycbar-init@slycbar` is uninstalled, and every folder the store knows that held `slycbar@slycbar` holds `slyed@slycbar` with the same value, and every folder that held `slyed@slycbar` on gets the plugin of each part it has on now. It exits 1 and names the step when a `claude plugin` step fails. `slyed plugin status` prints for each of the two plugins the version Claude Code has installed, the version generated, and whether it is on at user level and in the current folder.
 
 3. `slyed agents prompt <agent> <text>` sends the text into a running session as a message, `<agent>` a session name, a pid or the start of a session id. Only on the user's word or as a skill says. The other `agents` commands, `list`, `get`, `explain`, `read` and `wait`, are `slycbar`'s and handed to it.
 
@@ -201,7 +203,7 @@ Run `slyed index` before `find`, `deps` or `uses` when files changed since the l
 
 ## The graph store
 
-Nodes, edges, revisions, file revisions with their content, names, texts and vectors live in a PostgreSQL 18 cluster that slycbar runs itself, beside the SQLite store until `slyed store cutover` moves that too. Tasks need it: every `slyed tasks` command is refused in one line while it is not kept.
+Nodes, edges, revisions, file revisions with their content, names, texts and vectors live in a PostgreSQL 18 cluster that Slyed runs itself, beside the SQLite store until `slyed store cutover` moves that too. Tasks need it: every `slyed tasks` command is refused in one line while it is not kept.
 
 ```
 slyed store start|stop|status [--json]   starts or stops the cluster; status prints cluster (absent, stopped, down, running), home, socket, version, owner, the counts of nodes, edges, revisions, blobs, file_revisions and blob_bytes, and vectors on or off
@@ -211,11 +213,11 @@ slyed store cutover                      moves the live store from the SQLite fi
 ```
 
 1. Prerequisites: `brew install postgresql@18 pgvector`. Without pgvector the `vectors` table is not made.
-2. The cluster is `~/.slycbar/pg`, made on first need, on a unix socket only, with no TCP. `SLYCBAR_PG` names another folder; a database other than the live `~/.slycbar/slycbar.db` has no graph store unless `SLYCBAR_PG` is set. `slyed store stop` leaves a `stopped` marker in the folder, so the tray and every process leave the cluster stopped until `slyed store start`.
-3. The tray runs the owner of the cluster; a process finding no owner starts the cluster and connects itself.
+2. The cluster is `~/.slycbar/pg`, made on first need, on a unix socket only, with no TCP. `SLYCBAR_PG` names another folder; a database other than the live `~/.slycbar/slycbar.db` has no graph store unless `SLYCBAR_PG` is set. `slyed store stop` leaves a `stopped` marker in the folder, so Slyed and every process leave the cluster stopped until `slyed store start`.
+3. Slyed in the background, the launch agent `no.slytech.slyed`, runs the owner of the cluster; a process finding no owner starts the cluster and connects itself.
 4. Only the installed binaries, the cli at its installed path and the app's executable, migrate the live store and the live cluster. A binary built from the tree that finds either at another step prints one line and opens it without migrating. `slyed install` and `slyed store migrate` migrate explicitly, and only the installed slyed cuts over.
 5. The cut-over copies every table with no lock, prints `store: writes to <path> are held from here until the store is marked PostgreSQL`, takes the SQLite write lock, copies again only the tables whose fingerprint differs (the count and the largest integer and timestamp of each column), and compares every table. On any difference it prints `store: <table> differs between SQLite and PostgreSQL` and SQLite stays the store. Otherwise it writes the mark `~/.slycbar/pg/store`, renames `slycbar.db` with its `-wal` and `-shm` to `.before-postgres`, and prints `store: N tables copied to PostgreSQL at <home>, writes were held for S s, <path> is kept as <path>.before-postgres`; run again it says the store is kept in PostgreSQL already.
-6. Every store open reads the mark. A process holding the SQLite file, such as the tray, Slyed, `slyed mcp` and the loop, closes it at its next call after the mark and goes on in PostgreSQL; a write already past that check is refused and prints `store: <path> is kept in PostgreSQL now, this write was refused`. Only a process of the installed build does this, so `just install` and a restart of the tray, Slyed and every `slyed mcp` come before `slyed store cutover`.
+6. Every store open reads the mark. A process holding the SQLite file, such as Slyed, `slyed mcp` and the loop, closes it at its next call after the mark and goes on in PostgreSQL; a write already past that check is refused and prints `store: <path> is kept in PostgreSQL now, this write was refused`. Only a process of the installed build does this, so `just install` and a restart of Slyed and every `slyed mcp` come before `slyed store cutover`.
 7. `SLYCBAR_STORE` naming a cluster folder opens a store other than the live one on PostgreSQL; it is the scratch switch of `import` and the tests, and the live path ignores it. `SLYCBAR_PG` may name a database after `#`, `<folder>#<name>`.
 8. An env file's content is never stored, only its revision row; a file over 1500000 bytes is not held.
 
@@ -236,7 +238,7 @@ slyed box new plan "<title>"                              a plan with its spec, 
 
 ## Run the loop
 
-`slyed loop on|off` switches the standing loop per project; absent means off. The tray runs `slyed loop tick` and the loop starts agents within the `workers` limit counted over every project.
+`slyed loop on|off` switches the standing loop per project; absent means off. Slyed in the background runs `slyed loop tick` and the loop starts agents within the `workers` limit counted over every project.
 
 ```
 slyed loop status [--here]               the ladder, the caps and the daily runs, per plan the count of tasks in each stage and the landed commits, per task its stage and its send backs, the `waits` lines, what runs with role, model and time against its cap, the last ten runs with outcome and reason, and the statistics per role and model
@@ -425,23 +427,25 @@ A family is a declared pipeline: `{name, match, steps}`, the command matched by 
 ### Add a `slyed` subcommand
 
 1. `Sources/Core/Core.swift`: add `case "<name>": return <Area>.run(rest)` to the switch in `Core.run`, and the name with its arguments to the `usage` string above it.
-2. `Sources/Core/<Area>.swift`: the area holds `static let usage` and `static func run(_ args: [String]) -> Int32`, a switch on `args.first` with one case per subcommand and `default: return Base.fail(usage, 2)`, as `Agents.swift` does.
+2. `Sources/Core/<Area>.swift`: the area holds `static let usage` and `static func run(_ args: [String]) -> Int32`, a switch on `args.first` with one case per subcommand and `default: return Base.fail(usage, 2)`, as `Scout.swift` does.
 3. `Tests/CoreTests/<Area>Tests.swift`: `@Test` functions with `#expect` on the area's functions, as `GuardTests.swift` does.
-4. `skills/slyed/SKILL.md`, or `skills/slycbar/SKILL.md` for a slycbar command: the command with one line of what it prints, under the section that owns the concern.
+4. `skills/slyed/SKILL.md`: the command with one line of what it prints, under the section that owns the concern.
 5. `just test`, then `just install`, so the `slyed` on the path is the new build.
 
 ### Add a page to Slyed
 
-1. `Sources/slyed/Shell.swift`: the screen name and its title in `Shell.titles`, and a `case "<name>": <Name>Section(model: model, ...)` in the `switch model.screen` that draws the pages, and a `case "<name>": <Name>Bar(model: model, ...)` in `var bar` when the page has controls for the title row.
-2. `Sources/slyed/<Name>Section.swift`: the view, ending in `.modifier(Screen(model: model))` as `ScoutSection.swift` does; `Sources/slyed/Screen.swift` is the modifier.
-3. `Sources/slyed/Host.swift`: an `@objc func <name>Panel(_ sender: Any?)` that calls `openScreen("<name>")`, beside `scoutPanel`.
-4. `Sources/slyed/Host.swift`: the item `("<Title>", #selector(<name>Panel(_:)), "<key>", .command)` in the `View` list of `add("View", ...)`.
-5. `Sources/slyed/Host.swift`: the loader, a `case "<name>": load<Name>()` in `loadScreen`, which `openScreen` and `changed` call; a page with nothing to load takes the `default`.
+1. `Sources/slyedapp/Shell.swift`: the screen name and its title in `Shell.titles`, and a `case "<name>": <Name>Section(model: model, ...)` in the `switch model.screen` that draws the pages, and a `case "<name>": <Name>Bar(model: model, ...)` in `var bar` when the page has controls for the title row.
+2. `Sources/slyedapp/<Name>Section.swift`: the view, ending in `.modifier(Screen(model: model))` as `ScoutSection.swift` does; `Sources/slyedapp/Screen.swift` is the modifier.
+3. `Sources/slyedapp/Host.swift`: an `@objc func <name>Panel(_ sender: Any?)` that calls `openScreen("<name>")`, beside `scoutPanel`.
+4. `Sources/slyedapp/Host.swift`: the item `("<Title>", #selector(<name>Panel(_:)), "<key>", .command)` in the `View` list of `add("View", ...)`.
+5. `Sources/slyedapp/Host.swift`: the loader, a `case "<name>": load<Name>()` in `loadScreen`, which `openScreen` and `changed` call; a page with nothing to load takes the `default`.
 6. `just install`, then open the page from the View menu.
 
 ### Add a store migration step
 
-1. `Sources/Store/Store.swift`: append one string, the SQL of the step, to `Store.migrations`. `migrate` runs each step at or past `PRAGMA user_version` in its own transaction and sets `user_version` to the step's position, so the position is its identity.
+The store's schema lives in slycore, so a migration step is a change to the `SlyOtis/slycore` repo, released as a new slycore tag that both Slyed and slycbar then resolve to; slycore is never linked by path.
+
+1. `Sources/Store/Store.swift` in slycore: append one string, the SQL of the step, to `Store.migrations`. `migrate` runs each step at or past `PRAGMA user_version` in its own transaction and sets `user_version` to the step's position, so the position is its identity.
 2. An earlier step is never edited, reordered or removed: a store already past it does not run it again, and a store whose `user_version` is above the step count is refused. Step 29 dropped the columns of a task that are edges of the graph store now, and the graph store has its own steps in `GraphStore.migrations`, run the same way. The PostgreSQL schema of the store is `Store.tables`, steps appended to in the same way, each run as a DO block with its position kept in the table `version`.
 3. Rehearse on a copy: copy `~/.slycbar/slycbar.db` to a fresh file and run a command that opens the store, such as `slyed memory glossary`, with `SLYCBAR_DB` set to the copy; `sqlite3 <copy> "PRAGMA user_version"` is then the new step count.
-4. `just test`, then `just install`.
+4. In slycore its tests and a new tag, then `just test` and `just install` here on that tag.

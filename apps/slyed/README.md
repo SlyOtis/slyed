@@ -8,7 +8,7 @@
 
 ---
 
-Slyed is where the work happens, and it is everything that is not monitoring or cleaning. A plan arrives as real proposed file contents and you accept or reject every hunk; the approved plan becomes tasks that agents build in their own worktrees and merge back; what you decide is remembered so no session asks it twice. The status line, the tray, the widget, the accounts and limits and the resources with the Storage doctor are [slycbar](../slycbar/README.md), its sibling.
+Slyed is where the work happens, and it is everything that is not monitoring or cleaning. A plan arrives as real proposed file contents and you accept or reject every hunk; the approved plan becomes tasks that agents build in their own worktrees and merge back; what you decide is remembered so no session asks it twice. The status line, the tray, the widget, the accounts and limits and the resources with the Storage doctor are [slycbar](https://github.com/SlyOtis/slycbar), its sibling in its own repo.
 
 ## What it does
 
@@ -26,24 +26,25 @@ Slyed is where the work happens, and it is everything that is not monitoring or 
 
 ## Install
 
-Slyed lives in the same checkout as slycbar and shares its store.
+Slyed and slycbar are two repos, [SlyOtis/slyed](https://github.com/SlyOtis/slyed) and [SlyOtis/slycbar](https://github.com/SlyOtis/slycbar), each installed from its own checkout. They share one store under `~/.slycbar` and one plugin marketplace, `slycbar` in `~/.slycbar/plugin`, where each install writes only its own plugins and keeps the other's. The steps and the requirements are in the [README](../../README.md#install).
 
 ```
-git clone https://github.com/SlyOtis/slycbar.git
-cd slycbar
+git clone git@github.com:SlyOtis/slyed.git
+cd slyed
 cp .env.example .env
-just install-slyed
+just install
 slyed plugin install
 ```
 
-`just install-slyed` builds and places `~/Applications/Slyed.app`, makes it the default for text and source files, puts the cli at `~/.local/bin/slyed`, and starts the launch agent `no.slytech.slyed`, which keeps Slyed in the background at login: it owns the store's connections, ticks the loop and fetches pull requests. It migrates the store, and `slyed install --cutover` moves it from SQLite to PostgreSQL.
+`just install` builds and places `~/Applications/Slyed.app`, makes it the default for text and source files, puts the cli at `~/.local/bin/slyed`, and starts the launch agent `no.slytech.slyed`, which keeps Slyed in the background at login: it owns the store's connections, ticks the loop and fetches pull requests. It migrates the store, and `slyed install --cutover` moves it from SQLite to PostgreSQL.
 
 ## The plugin, per repo and per session
 
-`slyed plugin install` installs two plugins for Claude Code from the `slycbar` marketplace:
+`slyed plugin install` installs the Slyed plugins for Claude Code from the `slycbar` marketplace:
 
-1. `slyed-init@slycbar`, on at user level, carries one hook and nothing else: in a folder never asked about it asks once whether Slyed is on there.
-2. `slyed@slycbar`, the full plugin with the skills, the MCP server and the hooks for memory, tasks, review, docs and the pull request rules, is off at user level and on only where you said yes.
+1. `slyed-init@slycbar`, on at user level, carries one hook and nothing else: in a folder never asked about it asks once whether Slyed is on there, and which of its parts.
+2. `slyed@slycbar`, with every skill of the repo and the MCP server, is off at user level and on only where you said yes.
+3. `slyed-graphs@slycbar`, `slyed-memory@slycbar` and `slyed-tasks@slycbar` carry the hooks of each part, and a folder has on only the parts you picked.
 
 ```
 slyed project on --root ~/Projects/app     on in one repo, in its .claude/settings.local.json
