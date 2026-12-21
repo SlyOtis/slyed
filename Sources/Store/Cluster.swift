@@ -127,8 +127,8 @@ extension Cluster {
 		return found
 	}
 
-	/// Copies the whole database of this cluster into `target`, which must be running: pg_dump of this cluster piped into psql in one transaction, each schema named in `rename` renamed on the way, and the rows of the tables in `bare` left behind while the tables themselves come along. It only reads this cluster. Returns what failed, or nil.
-	public func copy(into target: Cluster, rename: [String: String], bare: [String]) -> String? {
+	/// Copies the whole database of this cluster into `target`, which must be running: pg_dump of this cluster piped into psql in one transaction, each schema named in `rename` renamed on the way, and the rows of the tables in `bare` left behind while the tables themselves come along. `then` is SQL run last in the same transaction. It only reads this cluster. Returns what failed, or nil.
+	public func copy(into target: Cluster, rename: [String: String], bare: [String], then: String = "") -> String? {
 		let present = target.sql("SELECT 1 FROM pg_database WHERE datname = '\(target.database)'", database: "postgres")
 		guard present.code == 0 else { return "the cluster at \(target.home) does not answer, " + present.out.trimmingCharacters(in: .whitespacesAndNewlines) }
 		if present.out.trimmingCharacters(in: .whitespacesAndNewlines) != "1" {
@@ -138,7 +138,7 @@ extension Cluster {
 		func quote(_ word: String) -> String { "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 		let dump = [Cluster.prefix + "/bin/pg_dump", "-h", socket, "-p", String(port), "-U", user, "-d", database, "--no-owner", "--no-privileges"] + bare.map { "--exclude-table-data=*." + $0 }
 		let load = [Cluster.prefix + "/bin/psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-h", target.socket, "-p", String(target.port), "-U", target.user, "-d", target.database]
-		let renames = rename.sorted { $0.key < $1.key }.map { "ALTER SCHEMA \($0.key) RENAME TO \($0.value);" }.joined(separator: "\n")
+		let renames = rename.sorted { $0.key < $1.key }.map { "ALTER SCHEMA \($0.key) RENAME TO \($0.value);" }.joined(separator: "\n") + (then.isEmpty ? "" : "\n" + then)
 		let line = "set -o pipefail; { " + dump.map(quote).joined(separator: " ") + " && printf '%s\\n' " + quote(renames) + "; } | " + load.map(quote).joined(separator: " ") + " 2>&1 >/dev/null"
 		let ran = Cluster.shell(line)
 		return ran.code == 0 ? nil : "pg_dump into psql exited \(ran.code), " + ran.out.trimmingCharacters(in: .whitespacesAndNewlines)

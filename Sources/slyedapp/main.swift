@@ -32,8 +32,6 @@ import Chrome
 let cache = (ProcessInfo.processInfo.environment["SLYED_CACHE"] ?? NSHomeDirectory() + "/.cache/slyed") + "/editor"
 let pages = (Bundle.main.resourcePath ?? "") + "/editor"
 let database = ProcessInfo.processInfo.environment["SLYED_DB"] ?? NSHomeDirectory() + "/.slyed/slyed.db"
-/// The cli the app runs: the one a checkout install names in Info.plist, else the helper a packed Slyed.app carries.
-let slyedCli = Bundle.main.object(forInfoDictionaryKey: "SlyedCli") as? String ?? Bundle.main.bundlePath + "/Contents/Helpers/slyed"
 
 let probing = #"""
 (function () { if (window.top !== window) return; var arm = (function (root, send, own) {

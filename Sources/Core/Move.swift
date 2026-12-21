@@ -8,6 +8,8 @@ public enum Move {
 	public static let ids = ["slyed", "slyed-init", "slyed-graphs", "slyed-memory", "slyed-tasks"]
 	/// The tables only slycbar writes: they come along empty and their rows stay in the old store.
 	static let theirs = ["accounts", "account_usage", "account_switches", "statusline_sessions", "statusline_files", "statusline_messages", "statusline_background", "transcript_tallies"]
+	/// The feeds only slycbar writes, the tray's state, its scans and their pids: their rows are left out of the copy.
+	static let feeds = ["state", "resources", "space", "doctor", "pid", "space.pid", "doctor.pid", "subscriptions.usage"]
 	/// The files of the old folder that hold Slyed's own choices.
 	static let kept = ["servers.json", "pipelines.json"]
 
@@ -85,18 +87,21 @@ public enum Move {
 			guard new.start() else { return undo("the cluster at \(at.pg) did not start, see \(new.log)") }
 			let from = Store.schema(at.formerStore), to = Store.schema(at.store)
 			let rename = before.keys.contains { $0.hasPrefix(from + ".") } && from != to ? [from: to] : [:]
-			if let failed = old.copy(into: new, rename: rename, bare: theirs) { return undo(failed) }
+			let named = feeds.map { "'" + $0 + "'" }.joined(separator: ", ")
+			let fed = before[from + ".feeds"] == nil ? 0 : Int(old.sql("SELECT count(*) FROM \(from).feeds WHERE name IN (\(named))").out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+			let then = fed == 0 ? "" : "DELETE FROM \(rename[from] ?? from).feeds WHERE name IN (\(named));"
+			if let failed = old.copy(into: new, rename: rename, bare: theirs, then: then) { return undo(failed) }
 			guard let after = new.counts() else { return undo("the copy in \(at.pg) does not answer") }
 			let differ = before.filter { key, rows in
 				let parts = key.split(separator: ".", maxSplits: 1).map(String.init)
 				let moved = (rename[parts[0]] ?? parts[0]) + "." + parts[1]
-				return after[moved] != (theirs.contains(parts[1]) ? 0 : rows)
+				return after[moved] != (theirs.contains(parts[1]) ? 0 : key == from + ".feeds" ? rows - fed : rows)
 			}.keys.sorted()
 			guard differ.isEmpty else { return undo("the copy differs from the old store in " + differ.joined(separator: ", ")) }
 			marked = fm.fileExists(atPath: old.home + "/store")
 			if marked { Base.write(new.mark, "postgres\n") }
 			let schemas = Set(before.keys.map { String($0.split(separator: ".").first ?? "") })
-			say("move: copied \(schemas.count) schemas and \(before.count) tables of \(old.home) into \(at.pg)" + (rename.isEmpty ? "" : ", the schema \(from) as \(to)") + "; the rows of \(theirs.joined(separator: ", ")) stay with slycbar")
+			say("move: copied \(schemas.count) schemas and \(before.count) tables of \(old.home) into \(at.pg)" + (rename.isEmpty ? "" : ", the schema \(from) as \(to)") + "; the rows of \(theirs.joined(separator: ", ")) and the feeds \(feeds.joined(separator: ", ")) stay with slycbar")
 		}
 		if !marked, fm.fileExists(atPath: at.formerStore), !fm.fileExists(atPath: at.store) {
 			try? fm.createDirectory(atPath: (at.store as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

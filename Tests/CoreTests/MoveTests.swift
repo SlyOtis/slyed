@@ -26,6 +26,7 @@ private struct Moving {
 			CREATE TABLE edges (n int); INSERT INTO edges SELECT generate_series(1, 7);
 			CREATE SCHEMA \(mine); CREATE TABLE \(mine).projects (id int PRIMARY KEY, root text); INSERT INTO \(mine).projects VALUES (1, '/a'), (2, '/b');
 			CREATE TABLE \(mine).accounts (email text PRIMARY KEY); INSERT INTO \(mine).accounts VALUES ('a@b.c');
+			CREATE TABLE \(mine).feeds (name text PRIMARY KEY, body text); INSERT INTO \(mine).feeds VALUES ('state', '{}'), ('pid', '1'), ('scout.started', '');
 			CREATE SCHEMA sfeed; CREATE TABLE sfeed.t (x text); INSERT INTO sfeed.t VALUES ('one'), ('two'), ('three')
 			""")
 		#expect(made.code == 0, "\(made.out)")
@@ -71,7 +72,7 @@ private struct Moving {
 	#expect(to != x.mine)
 	let after = try #require(x.new.counts())
 	#expect(after["public.edges"] == 7 && after[to + ".projects"] == 2 && after["sfeed.t"] == 3, "\(after)")
-	#expect(after[to + ".accounts"] == 0 && after[x.mine + ".projects"] == nil)
+	#expect(after[to + ".accounts"] == 0 && after[to + ".feeds"] == 1 && after[x.mine + ".projects"] == nil)
 	#expect(x.new.sql("SELECT root FROM \(to).projects ORDER BY id").out == "/a\n/b\n")
 	#expect(FileManager.default.fileExists(atPath: x.new.mark))
 	#expect(x.old.counts() == before, "the old store is only read")
@@ -82,7 +83,7 @@ private struct Moving {
 	#expect(Base.json(x.root + "/other/.claude/settings.json")["enabledPlugins"] as? NSDictionary == ["slycbar@slycbar": false] as NSDictionary)
 	#expect(calls == [["uninstall", "slyed@slycbar", "--scope", "user"], ["uninstall", "slyed-init@slycbar", "--scope", "user"]])
 	#expect(registered == 1)
-	#expect(said.contains { $0.hasPrefix("move: copied 3 schemas and 4 tables of \(x.old.home) into \(x.places.pg), the schema \(x.mine) as \(to)") }, "\(said)")
+	#expect(said.contains { $0.hasPrefix("move: copied 3 schemas and 5 tables of \(x.old.home) into \(x.places.pg), the schema \(x.mine) as \(to)") }, "\(said)")
 	#expect(said.contains("move: \(x.app)/.claude/settings.local.json: slyed-memory@slycbar false is now slyed-memory@slyed, slyed-tasks@slycbar true is now slyed-tasks@slyed"), "\(said)")
 	#expect(said.contains("move: uninstalled slyed@slycbar at user scope"))
 
