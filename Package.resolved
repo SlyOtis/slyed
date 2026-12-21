@@ -1,15 +1,6 @@
 {
-  "originHash" : "1f3e005c7f88e53a847f9de81907a3b7340eb46ee047f5a35b8b268fb136660a",
+  "originHash" : "f2161ab2813c15e87527962954378e7c5ceabdcdac8f29be41fa9f75448e63df",
   "pins" : [
-    {
-      "identity" : "slycore",
-      "kind" : "remoteSourceControl",
-      "location" : "git@github.com:SlyOtis/slycore.git",
-      "state" : {
-        "revision" : "b5f6bf175b353901f459b728aa10f07cec07d5d4",
-        "version" : "1.0.0"
-      }
-    },
     {
       "identity" : "swifttreesitter",
       "kind" : "remoteSourceControl",
