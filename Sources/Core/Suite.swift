@@ -67,7 +67,7 @@ extension Core {
 			Tools.part("tasks"): "Slyed tasks: the board, the agents hand back, the review of plans, the push gate, the clear guard, the repeated call guard and the poll note",
 			Tools.initiator: "Asks once whether Slyed is used in a folder; the slyed cli answers",
 		],
-		skills: [Tools.full: { !["slycbar", "space-n-resources"].contains($0) }], hooks: hooks,
+		skills: [Tools.full: { _ in true }], hooks: hooks,
 		server: ("slyed", "review_open, review_status, review_wait, plan, run, ask, answer"), retired: Tools.retired,
 		on: [Tools.initiator], off: [Tools.full] + Tools.partPlugins, before: Tools.migrate,
 		done: { "installed \(Tools.full), \(Tools.initiator) and \(Tools.partPlugins.joined(separator: ", ")) \($0) from \(Base.plugin): \(Tools.initiator) is on at user level, the others are off there and are switched on in a folder by slyed project on" })

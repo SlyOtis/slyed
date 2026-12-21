@@ -10,7 +10,7 @@ install:
     swift run -c release slyed install
 
 test:
-    swift test
+    SLYBAR_HOME={{justfile_directory()}} swift test
 
 ed *args:
     swift run slyed {{args}}
