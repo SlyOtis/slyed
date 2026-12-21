@@ -735,7 +735,7 @@ final class Insight: ObservableObject {
 		let shelved = made.parts.contains("boxes") ? made.boxes : ask.boxed
 		if fresh("flow", [base, nodes, edits, edges, lit.sorted().joined(separator: ",")].joined(separator: "|")) {
 			made.stale = staling(graph, pid)
-			made.waits = ask.project.isEmpty ? [] : String(decoding: call(Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? "", ["loop", "status", "--here"], dir: ask.project).out, as: UTF8.self).components(separatedBy: "\n").drop { $0 != "waits" }.dropFirst().prefix { $0.hasPrefix("  ") }.map { $0.trimmingCharacters(in: .whitespaces) }
+			made.waits = ask.project.isEmpty ? [] : String(decoding: call(slyedCli, ["loop", "status", "--here"], dir: ask.project).out, as: UTF8.self).components(separatedBy: "\n").drop { $0 != "waits" }.dropFirst().prefix { $0.hasPrefix("  ") }.map { $0.trimmingCharacters(in: .whitespaces) }
 			made.pass = reviewing(store, ask.project)
 			made.doubt = doubting(store, ask.project)
 			let tail = runs()

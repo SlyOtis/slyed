@@ -287,7 +287,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 							["hunk": hunk.label, "change": hunk.change + 1, "path": steps[hunk.change].path, "side": hunk.side, "line": hunk.line, "end": hunk.end, "added": hunk.added, "removed": hunk.removed]
 						}
 						if let data = try? JSONSerialization.data(withJSONObject: rows) {
-							_ = call(Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? "", ["review", path, "cut"], input: data)
+							_ = call(slyedCli, ["review", path, "cut"], input: data)
 						}
 					}
 					DispatchQueue.main.async {
@@ -983,7 +983,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					return
 				}
 				let plan: [String: Any] = ["title": agent.name + ", changes as written", "session": sid, "dir": top, "state": "open", "round": 1, "changes": changes]
-				let stored = (try? JSONSerialization.data(withJSONObject: plan)).map { call(Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? "", ["review", "live"], input: $0) }
+				let stored = (try? JSONSerialization.data(withJSONObject: plan)).map { call(slyedCli, ["review", "live"], input: $0) }
 				guard let stored, stored.code == 0, let id = Int(String(decoding: stored.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) else {
 					self.model.status = "the review of " + agent.name + " was not stored"
 					return
@@ -1093,7 +1093,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		lines.replaceSubrange(span, with: text.components(separatedBy: "\n"))
 		var given = model.steps.map { _ in [String: Any]() }
 		given[step.id]["proposed"] = lines.joined(separator: "\n")
-		guard let data = try? JSONSerialization.data(withJSONObject: ["changes": given]), call(Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? "", ["review", model.plan, "judge"], input: data).code == 0 else {
+		guard let data = try? JSONSerialization.data(withJSONObject: ["changes": given]), call(slyedCli, ["review", model.plan, "judge"], input: data).code == 0 else {
 			model.status = "not stored"
 			return
 		}
@@ -3182,7 +3182,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		let plan = model.plan
 		writing += 1
 		writer.async {
-			let ran = (try? JSONSerialization.data(withJSONObject: given)).map { call(Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? "", ["review", plan, "judge"], input: $0) }
+			let ran = (try? JSONSerialization.data(withJSONObject: given)).map { call(slyedCli, ["review", plan, "judge"], input: $0) }
 			let written = self.revision(plan)
 			DispatchQueue.main.async {
 				self.writing -= 1
@@ -3418,7 +3418,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func keep(_ key: String, _ value: Double) {
-		let script = Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+		let script = slyedCli
 		let kept = String(format: "%.2f", min(3, max(0.5, value)))
 		reader.async { _ = call(script, ["settings", key, kept]) }
 	}
@@ -4207,7 +4207,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func store(_ key: String, _ value: String) {
-		let script = Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+		let script = slyedCli
 		reader.async {
 			let out = call(script, key.isEmpty ? ["settings"] : ["settings", key, value]).out
 			let found = (try? JSONSerialization.jsonObject(with: out)) as? [String: Any]
@@ -4239,7 +4239,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 	func embedAll() {
 		guard model.vectoring.isEmpty else { return }
-		let script = Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+		let script = slyedCli
 		model.vectoring = "starting"
 		DispatchQueue.global(qos: .utility).async {
 			let task = Process()
@@ -4507,7 +4507,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 
 	@objc func findServer(_ sender: Any?) {
 		let path = model.file
-		let script = (Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String) ?? ""
+		let script = slyedCli
 		model.status = "looking for a language server…"
 		DispatchQueue.global().async {
 			let out = call(script, ["server", path, "install"]).out
@@ -6458,7 +6458,7 @@ extension Host {
 	func beat() {
 		ticks += 1
 		graph?.tick()
-		let cli = Bundle.main.object(forInfoDictionaryKey: "SlyedCli") as? String ?? Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+		let cli = slyedCli
 		guard !cli.isEmpty else { return }
 		func spawn(_ args: [String]) -> Process? {
 			let task = Process()

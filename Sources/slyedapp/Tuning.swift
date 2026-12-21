@@ -211,7 +211,7 @@ struct Tuning: View {
 	}
 
 	func switchLoop(_ root: String, _ on: Bool) {
-		let script = Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+		let script = slyedCli
 		Task.detached {
 			let ran = call(script, ["loop", on ? "on" : "off"], dir: root)
 			let said = Tuning.said(script, root)
@@ -306,7 +306,7 @@ struct Tuning: View {
 			local = found == nil ? "Ollama does not answer at " + asked : found?.isEmpty == true ? "Ollama answers and holds no model" : "Ollama answers, \(found?.count ?? 0) models"
 		}
 		.task(id: model.roots) {
-			let script = Bundle.main.object(forInfoDictionaryKey: "SlycbarCli") as? String ?? ""
+			let script = slyedCli
 			for root in model.roots {
 				let said = await Task.detached { Tuning.said(script, root) }.value
 				looped[root] = said
