@@ -1,6 +1,6 @@
 # Clean Rust
 
-The user's own points for Rust on top of the `rust-patterns` and `rust-testing` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
+The user's own points for Rust on top of the `rust-patterns` and `rust-testing` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
 
 1. A library crate defines one error enum with `thiserror`; a binary converts it once at the command boundary instead of adding `anyhow` context at each layer. No `expect` outside tests and `main` start-up, the same as `unwrap`.
 2. Shared state is wired once at start-up, held in the framework's state (`State<...>` in Tauri or axum) and borrowed by the handler; nothing builds a pool, client or service inside a call.

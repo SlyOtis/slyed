@@ -1,6 +1,6 @@
 # Clean Swift
 
-The user's own points for Swift on top of the `swift-concurrency-6-2` and `swiftui-patterns` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
+The user's own points for Swift on top of the `swift-concurrency-6-2` and `swiftui-patterns` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
 
 1. A type owns one concern and is named for it. A `struct` by default; a `class` only for identity or reference semantics the code needs.
 2. Errors are a typed `enum` conforming to `Error`, thrown and caught where the user sees the result. No `try!`, no force unwrap `!`, no `fatalError` outside unreachable start-up; an optional is unwrapped with `guard let` and an early return.

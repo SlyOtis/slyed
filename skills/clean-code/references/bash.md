@@ -1,6 +1,6 @@
 # Clean bash
 
-The user's own points for bash on top of the `bash-defensive-patterns` skill `slyed-init` installs under `.claude/skills/`, and `coding-standards` under it, for scripts under `scripts/`, a skill's `scripts/` and hooks. `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md`, `stack.md` and `skills.md` hold first and are not restated; `answers.md` 7.1 holds for a command handed to the user. What follows is what the skill does not say or says otherwise, and where they differ this file wins.
+The user's own points for bash on top of the `bash-defensive-patterns` skill `slyed-init` installs under `.claude/skills/`, and `coding-standards` under it, for scripts under `scripts/`, a skill's `scripts/` and hooks. `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md`, `stack.md` and `skills.md` hold first and are not restated; `answers.md` 7.1 holds for a command handed to the user. What follows is what the skill does not say or says otherwise, and where they differ this file wins.
 
 1. `#!/usr/bin/env bash` and `set -euo pipefail` at the top, `-E` only where the script sets an `ERR` trap; a hook that must never fail its caller uses `set -uo pipefail` and exits 0 on its own errors.
 2. Bash, jq, sed and awk only, however long the script grows (`stack.md`). JSON is read and written with `jq`, never with `grep` or string building.

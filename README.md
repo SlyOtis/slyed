@@ -10,17 +10,26 @@
 
 Slyed is everything that is not monitoring: the editor and Slyed.app, plan review, the board of tasks, memory, the code index and graph store, questions, the guards that steer a session, the warp and changes overlays, and the `slyed` MCP server. What each part does, the plugins, the cli and the keys are on the [product page](apps/slyed/README.md).
 
-The monitor, the status line, the menu bar tray, the desktop widget, the accounts and their limits, the resources and the machine guard, is [slycbar](https://github.com/SlyOtis/slycbar), its own repo. The two share one store under `~/.slycbar` and one plugin marketplace, and a slycbar command given to `slyed` is handed to `slycbar`, so install both to use both.
+The monitor, the status line, the menu bar tray, the desktop widget, the accounts and their limits, the resources and the machine guard, is [slycbar](https://github.com/SlyOtis/slycbar), its own repo. The two share no code and nothing at runtime. Slyed keeps everything under `~/.slyed`: the SQLite store `~/.slyed/slyed.db` (`SLYED_DB` moves it), its own PostgreSQL 18 cluster `~/.slyed/pg` on port 5440 with the user and database `slyed` (`SLYED_PG` moves it), the checkout file `~/.slyed/home` and its plugin folder `~/.slyed/plugin`, a marketplace named `slyed`. Its cache is `~/.cache/slyed` (`SLYED_CACHE`). slycbar keeps `~/.slycbar` alone, and neither cli hands a command to the other: a slycbar command given to `slyed` prints the usage and exits 2.
 
 ## Requirements
 
-- macOS 14 or newer
-- A Swift 6 toolchain, from Xcode or the command line tools
-- [just](https://github.com/casey/just) and `pnpm`
-- A code signing certificate named `slyed` in the login keychain; a self signed one made in Keychain Access is enough, and it keeps the permissions macOS grants across rebuilds
+- Apple silicon and macOS 14 or newer for the brew install
+- The `postgresql@18` formula, which the cask pulls in
+- To build from a checkout also: a Swift 6 toolchain, from Xcode or the command line tools; [just](https://github.com/casey/just) and `pnpm`; and a code signing certificate named `slyed` in the login keychain, where a self signed one made in Keychain Access is enough and keeps the permissions macOS grants across rebuilds
 - `git`, and `claude` for the Claude Code plugins
 
 ## Install
+
+With brew:
+
+```
+brew install --cask slyotis/slytech/slyed
+```
+
+A fresh Homebrew may need `brew trust slyotis/slytech` first. The cask places `Slyed.app`, links the cli, and its postflight runs `slyed install`, which sets up the launch agent `no.slytech.slyed`, the plugin and the move below. `slyed uninstall` removes the launch agent and the cli link; the store and `~/.slyed` stay.
+
+From a checkout:
 
 ```
 git clone git@github.com:SlyOtis/slyed.git
@@ -30,26 +39,34 @@ just install
 slyed plugin install --claude
 ```
 
-`just install` runs `swift run -c release slyed install`. It builds and places `~/Applications/Slyed.app`, the cli at `~/.local/bin/slyed` and the launch agent `no.slytech.slyed`, bundles the editor's web assets with pnpm, migrates the store, and records the checkout in `~/.slycbar/slyed-home`. The cli reads its skills and `editor/servers.json` from the checkout, so keep the clone where it is.
+`just install` runs `swift run -c release slyed install`. It builds and places `~/Applications/Slyed.app`, the cli at `~/.local/bin/slyed` and the launch agent `no.slytech.slyed`, bundles the editor's web assets with pnpm, migrates the store, and records the checkout in `~/.slyed/home`. The cli reads its skills and `editor/servers.json` from the checkout, so keep the clone where it is.
 
-`slyed plugin install --claude` writes only the Slyed plugins, `slyed`, `slyed-init`, `slyed-graphs`, `slyed-memory` and `slyed-tasks` from the `slycbar` marketplace, into the shared `~/.slycbar/plugin`, and keeps slycbar's entry there. `slyed@slycbar` carries every skill folder of `skills/`.
+`slyed plugin install --claude` writes the Slyed plugins `slyed@slyed`, `slyed-init@slyed`, `slyed-graphs@slyed`, `slyed-memory@slyed` and `slyed-tasks@slyed` from the `slyed` marketplace in `~/.slyed/plugin`. `slyed@slyed` carries every skill folder of `skills/`.
 
 To update, `git pull` and `just install` again, then `slyed plugin install` when `slyed plugin status` says a host is behind. `.env` is read at install time; every value is optional and `.env.example` lists them.
 
-## Coming from `slybar`
+## Coming from slycbar
 
-The one cli `slybar` is now two. `~/.local/bin/slybar` stays as a link to `slycbar`, which hands every command that is not its own to `slyed`, and each call says the new name on stderr. The old `slycbar@slycbar` plugin with everything in it becomes `slyed@slycbar` when `slyed plugin install` runs.
+When Slyed and slycbar were one install, Slyed's data lived under `~/.slycbar`. `slyed install` makes the move once, when `~/.slyed/pg` does not exist yet, and only reads the old store:
+
+1. It copies Slyed's data out of the old `~/.slycbar/pg` into `~/.slyed/pg` with pg_dump into psql, and leaves slycbar's tables (accounts, usage, statusline, tallies) and slycbar's tray feeds behind.
+2. It rewrites the `enabledPlugins` keys `<id>@slycbar` to `<id>@slyed` with the same value, in `~/.claude/settings.json` and in every project in `~/.claude.json`.
+3. It uninstalls the old user scope entries and registers the `slyed` marketplace.
 
 ## Development
 
 ```
 just build        # release build
-just test         # swift test, with SLYBAR_HOME set to this checkout
+just test         # swift test, with SLYED_HOME set to this checkout
 just ed tasks     # run the slyed cli without installing
 just deploy       # bumps the version in editor/package.json and releases it
 ```
 
-The version lives in `editor/package.json`.
+The version lives in `editor/package.json`. `slyed pack <dir>` builds a release `Slyed.app` in `<dir>`: the cli at `Contents/Helpers/slyed`, and the skills, `version.json` and the built editor in `Contents/Resources`, signed ad hoc.
+
+## Release
+
+`just deploy` bumps `editor/package.json`, tags and publishes a GitHub release. `.github/workflows/release.yml` then packs `Slyed.app` on macos-15 with pnpm and node, uploads `slyed-<version>-arm64.zip` to the release, and writes `Casks/slyed.rb` into the public tap [SlyOtis/homebrew-slytech](https://github.com/SlyOtis/homebrew-slytech) with the secret `TAP_DEPLOY_KEY`. The cask's source is `packaging/homebrew/Casks/slyed.rb`.
 
 ## Layout
 
@@ -63,6 +80,7 @@ The version lives in `editor/package.json`.
 | `editor/` | the editor's web assets, its language server catalogue and the logo |
 | `warp.html` | the warp overlay |
 | `skills/` | the skills the `slyed` plugin carries |
+| `packaging/homebrew/` | the source of the brew cask |
 | `apps/slyed/` | the product page |
 | `DESIGN.md` | the design system |
 

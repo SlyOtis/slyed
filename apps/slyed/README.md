@@ -26,7 +26,13 @@ Slyed is where the work happens, and it is everything that is not monitoring or 
 
 ## Install
 
-Slyed and slycbar are two repos, [SlyOtis/slyed](https://github.com/SlyOtis/slyed) and [SlyOtis/slycbar](https://github.com/SlyOtis/slycbar), each installed from its own checkout. They share one store under `~/.slycbar` and one plugin marketplace, `slycbar` in `~/.slycbar/plugin`, where each install writes only its own plugins and keeps the other's. The steps and the requirements are in the [README](../../README.md#install).
+Slyed and slycbar are two repos, [SlyOtis/slyed](https://github.com/SlyOtis/slyed) and [SlyOtis/slycbar](https://github.com/SlyOtis/slycbar). They share no code and nothing at runtime: Slyed keeps `~/.slyed` (its store, its PostgreSQL cluster, its plugin marketplace `slyed`) and `~/.cache/slyed`, slycbar keeps `~/.slycbar`. The steps and the requirements are in the [README](../../README.md#install).
+
+```
+brew install --cask slyotis/slytech/slyed
+```
+
+Or from a checkout:
 
 ```
 git clone git@github.com:SlyOtis/slyed.git
@@ -36,15 +42,15 @@ just install
 slyed plugin install
 ```
 
-`just install` builds and places `~/Applications/Slyed.app`, makes it the default for text and source files, puts the cli at `~/.local/bin/slyed`, and starts the launch agent `no.slytech.slyed`, which keeps Slyed in the background at login: it owns the store's connections, ticks the loop and fetches pull requests. It migrates the store, and `slyed install --cutover` moves it from SQLite to PostgreSQL.
+`just install` builds and places `~/Applications/Slyed.app`, makes it the default for text and source files, puts the cli at `~/.local/bin/slyed`, and starts the launch agent `no.slytech.slyed`, which keeps Slyed in the background at login: it owns the store's connections, ticks the loop and fetches pull requests. It migrates the store and moves it from SQLite to PostgreSQL when it is not there yet. Run from a packed `Slyed.app`, as the brew cask does, `slyed install` only sets up: the cli link, the launch agent, the plugin and the move out of `~/.slycbar`, which runs once when `~/.slyed/pg` does not exist yet and is described in the [README](../../README.md#coming-from-slycbar).
 
 ## The plugin, per repo and per session
 
-`slyed plugin install` installs the Slyed plugins for Claude Code from the `slycbar` marketplace:
+`slyed plugin install` installs the Slyed plugins for Claude Code from the `slyed` marketplace in `~/.slyed/plugin`:
 
-1. `slyed-init@slycbar`, on at user level, carries one hook and nothing else: in a folder never asked about it asks once whether Slyed is on there, and which of its parts.
-2. `slyed@slycbar`, with every skill of the repo and the MCP server, is off at user level and on only where you said yes.
-3. `slyed-graphs@slycbar`, `slyed-memory@slycbar` and `slyed-tasks@slycbar` carry the hooks of each part, and a folder has on only the parts you picked.
+1. `slyed-init@slyed`, on at user level, carries one hook and nothing else: in a folder never asked about it asks once whether Slyed is on there, and which of its parts.
+2. `slyed@slyed`, with every skill of the repo and the MCP server, is off at user level and on only where you said yes.
+3. `slyed-graphs@slyed`, `slyed-memory@slyed` and `slyed-tasks@slyed` carry the hooks of each part, and a folder has on only the parts you picked.
 
 ```
 slyed project on --root ~/Projects/app     on in one repo, in its .claude/settings.local.json
@@ -54,7 +60,7 @@ slyed project on --session <id>            back on for that session
 slyed plugin status                        installed, generated and switched, here and at user level
 ```
 
-Installing it takes the old single plugin over: every folder that had `slycbar@slycbar` on gets `slyed@slycbar` with the same value, and the old `slycbar-init` is removed.
+The move out of `~/.slycbar` takes the old plugin switches over: every `<id>@slycbar` key in `enabledPlugins` becomes `<id>@slyed` with the same value, and the old user scope entries are uninstalled.
 
 ## The cli
 
@@ -72,10 +78,12 @@ slyed project [on|off]              Slyed in this folder
 slyed server <path> [install]       the language server for a file
 slyed store start|stop|status|migrate|cutover
 slyed plugin install|status         the plugins, see above
-slyed install [--cutover]           build and install Slyed.app and the cli
+slyed install                       build and install Slyed.app and the cli; from a packed app only set up
+slyed uninstall                     remove the launch agent and the cli link a packed install made
+slyed pack <dir>                    build a release Slyed.app in <dir>
 ```
 
-A slycbar command given to `slyed`, such as `slyed state`, is handed to `slycbar`.
+A slycbar command given to `slyed`, such as `slyed state`, prints the usage and exits 2.
 
 ## Keys
 

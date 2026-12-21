@@ -1,6 +1,6 @@
 # Clean Svelte
 
-The output contract of a Svelte spoke. `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md`, `naming.md`, `stack.md` and `layout.md` hold first, and the installed `typescript-patterns` skill with `typescript.md` beside this file hold for every script block. No upstream skill covers Svelte, so what follows is whole.
+The output contract of a Svelte spoke. `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md`, `naming.md`, `stack.md` and `layout.md` hold first, and the installed `typescript-patterns` skill with `typescript.md` beside this file hold for every script block. No upstream skill covers Svelte, so what follows is whole.
 
 1. Svelte 5 runes only: `$state`, `$derived`, `$effect`, `$props`, `$bindable`. No `export let`, no `$:` statement, no store where a rune serves.
 2. `<script lang="ts">` in every component; props are typed through `$props()` with an interface.

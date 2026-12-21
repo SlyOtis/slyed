@@ -1,6 +1,6 @@
 # Clean TypeScript and Vue
 
-The user's own points for TypeScript and Vue on top of the `typescript-patterns`, `vue-patterns` and `vite-patterns` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slycbar/plugin/slyed/skills/clean-code/SKILL.md`, `naming.md`, `stack.md` and `layout.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
+The user's own points for TypeScript and Vue on top of the `typescript-patterns`, `vue-patterns` and `vite-patterns` skills `slyed-init` installs under `.claude/skills/`, and `coding-standards` under them. `~/.slyed/plugin/slyed/skills/clean-code/SKILL.md`, `naming.md`, `stack.md` and `layout.md` hold first and are not restated. What follows is what the skills do not say or say otherwise, and where they differ this file wins.
 
 1. `tsconfig.json`, the lint config and `vite.config.*` are the repo's; a change does not add the compiler flags, plugins or options the skills recommend.
 2. Types of what the server sends are imported from the one place the repo keeps them, generated from the served spec where the repo does so, never redeclared beside a component. No runtime schema library the repo does not already use.
