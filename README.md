@@ -1,4 +1,4 @@
-<p align="center"><img src="editor/icon.png" width="160" alt="The Slyed owl with its brain open and the languages above it"></p>
+<p align="center"><img src="macos/editor/icon.png" width="160" alt="The Slyed owl with its brain open and the languages above it"></p>
 
 <h1 align="center">Slyed</h1>
 
@@ -41,7 +41,7 @@ slyed plugin install --claude
 
 `just install` runs `swift run -c release slyed install`. It builds and places `~/Applications/Slyed.app`, the cli at `~/.local/bin/slyed` and the launch agent `no.slytech.slyed`, bundles the editor's web assets with pnpm, migrates the store, and records the checkout in `~/.slyed/home`. The cli reads its skills and `editor/servers.json` from the checkout, so keep the clone where it is.
 
-`slyed plugin install --claude` writes the Slyed plugins `slyed@slyed`, `slyed-init@slyed`, `slyed-graphs@slyed`, `slyed-memory@slyed` and `slyed-tasks@slyed` from the `slyed` marketplace in `~/.slyed/plugin`. `slyed@slyed` carries every skill folder of `skills/`.
+`slyed plugin install --claude` writes the Slyed plugins `slyed@slyed`, `slyed-init@slyed`, `slyed-graphs@slyed`, `slyed-memory@slyed`, `slyed-tasks@slyed` and `slyed-free@slyed` from the `slyed` marketplace in `~/.slyed/plugin`. `slyed@slyed` carries every skill folder of `skills/`.
 
 To update, `git pull` and `just install` again, then `slyed plugin install` when `slyed plugin status` says a host is behind. `.env` is read at install time; every value is optional and `.env.example` lists them.
 
@@ -59,32 +59,55 @@ When Slyed and slycbar were one install, Slyed's data lived under `~/.slycbar`. 
 just build        # release build
 just test         # swift test, with SLYED_HOME set to this checkout
 just ed tasks     # run the slyed cli without installing
-just deploy       # bumps the version in editor/package.json and releases it
+just deploy       # bumps the version in macos/editor/package.json and releases it
 ```
 
-The version lives in `editor/package.json`. `slyed pack <dir>` builds a release `Slyed.app` in `<dir>`: the cli at `Contents/Helpers/slyed`, and the skills, `version.json` and the built editor in `Contents/Resources`, signed ad hoc.
+The version lives in `macos/editor/package.json`. `slyed pack <dir>` builds a release `Slyed.app` in `<dir>`: the cli at `Contents/Helpers/slyed`, and the skills, `version.json` and the built editor in `Contents/Resources`, signed ad hoc.
 
 ## Release
 
-`just deploy` bumps `editor/package.json`, tags and publishes a GitHub release with sbump, then runs `bash packaging/release.sh` on this Mac. The script builds the app with `slyed pack` into `.build/dist`, zips it, uploads `slyed-<version>-arm64.zip` to the release with `gh release upload`, and writes `Casks/slyed.rb` with the version and sha256 into the public tap [SlyOtis/homebrew-slytech](https://github.com/SlyOtis/homebrew-slytech) over your own git access. The cask's source is `packaging/homebrew/Casks/slyed.rb`.
+`just deploy` bumps `macos/editor/package.json`, tags and publishes a GitHub release with sbump, then runs `bash macos/packaging/release.sh` on this Mac. The script builds the app with `slyed pack` into `.build/dist`, zips it, uploads `slyed-<version>-arm64.zip` to the release with `gh release upload`, and writes `Casks/slyed.rb` with the version and sha256 into the public tap [SlyOtis/homebrew-slytech](https://github.com/SlyOtis/homebrew-slytech) over your own git access. The cask's source is `packaging/homebrew/Casks/slyed.rb`.
+
+## The tunnel and the Android app
+
+`slyed tunnel` lets a device log in to this Mac: on the local network always, and at an ngrok address when ngrok is logged in.
+
+```sh
+slyed tunnel login <authtoken>   # logs ngrok in with the authtoken from the ngrok dashboard
+slyed tunnel on [--local]        # serves this Mac on the local network, and through ngrok unless --local; prints each address and a code
+slyed tunnel pair                # a new code; each code logs one device in, once, within ten minutes
+slyed tunnel status              # the address and the devices that are logged in
+slyed tunnel forget <device>     # logs a device out
+slyed tunnel off
+```
+
+The local address is plain http on the port of the setting `tunnel.port`; the ngrok address is https. A device that logs in gets a token, kept on the Mac only as its hash in `~/.slyed/tunnel.json`, and sends it as a bearer header on every request. A logged in device reads the machine's load, its projects, a project's board and its open questions, answers a question, runs `slyed` commands in a project and starts or stops `claude -p` there with edits accepted. It also continues or forks an earlier prompt, sees its cost, tokens and changed files, undoes a turn in a git project, reads and tells the running Claude Code sessions, and reads the account with its meters.
+
+The Android app is in `android/`: Kotlin and Jetpack Compose. It is built with Android Studio's JDK:
+
+```sh
+cd android
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug
+```
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `Sources/Core` | the `slyed` commands: tasks, memory, index and graph, review, guard, warp, install and the rest |
-| `Sources/slyed` | the cli |
-| `Sources/slyedapp` | Slyed.app: the editor, the pages, the warp and changes overlays |
-| `Sources/Store`, `Sources/Kit`, `Sources/Chrome` | the store, the base and the window chrome |
-| `Tests/CoreTests`, `Tests/KitTests`, `Tests/ChangelogFixtures` | the tests and their fixtures |
-| `editor/` | the editor's web assets, its language server catalogue and the logo |
-| `warp.html` | the warp overlay |
-| `skills/` | the skills the `slyed` plugin carries |
-| `packaging/homebrew/` | the source of the brew cask |
-| `apps/slyed/` | the product page |
-| `DESIGN.md` | the design system |
+| `macos/Sources/Core` | the `slyed` commands: tasks, memory, index and graph, review, guard, warp, install and the rest |
+| `macos/Sources/slyed` | the cli |
+| `macos/Sources/slyedapp` | Slyed.app: the editor, the pages, the warp and changes overlays |
+| `macos/Sources/Store`, `macos/Sources/Kit`, `macos/Sources/Chrome` | the store, the base and the window chrome |
+| `macos/Tests/CoreTests`, `macos/Tests/KitTests`, `macos/Tests/ChangelogFixtures` | the tests and their fixtures |
+| `macos/editor/` | the editor's web assets, its language server catalogue and the logo |
+| `macos/warp.html` | the warp overlay |
+| `macos/skills/` | the skills the `slyed` plugin carries |
+| `macos/packaging/homebrew/` | the source of the brew cask |
+| `macos/apps/slyed/` | the product page |
+| `macos/DESIGN.md` | the design system |
+| `android/` | the Android app |
 
-The store, the base and the window chrome are this repo's own targets `Store`, `Kit` and `Chrome` under `Sources/`, declared in `Package.swift`. slycbar carries its own copy; the two share no code.
+The store, the base and the window chrome are this repo's own targets `Store`, `Kit` and `Chrome` under `macos/Sources/`, declared in `macos/Package.swift`. slycbar carries its own copy; the two share no code.
 
 ## License and credit
 
