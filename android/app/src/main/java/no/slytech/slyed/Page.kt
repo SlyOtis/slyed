@@ -20,7 +20,7 @@ fun Page(desk: Desk, project: Project, name: String, back: () -> Unit) {
     val body = dedent(relative(page?.text.orEmpty(), project.root))
 
     suspend fun refresh() {
-        desk.show(project.root, name, listOf(name.lowercase())).join()
+        desk.show(project.root, name, if (name == "Loop") listOf("loop", "status", "--here") else listOf(name.lowercase())).join()
     }
 
     LaunchedEffect(project, name) { refresh() }
