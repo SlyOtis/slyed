@@ -443,6 +443,7 @@ struct Idle: View {
 			h.opacity = min(1, (0.5 + 0.5 * spot.depth) * (1 + 0.6 * spot.glow) * spot.fade)
 			h.translateBy(x: spot.point.x, y: spot.point.y)
 			h.scaleBy(x: spot.k, y: spot.k)
+			h.addFilter(.shadow(color: Color(nsColor: Sheet.tone(0x15161a, 0.95)), radius: 3))
 			h.draw(spot.text, at: CGPoint(x: 6, y: 0), anchor: .leading)
 		}
 	}
@@ -490,7 +491,7 @@ struct Idle: View {
 		let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 		GeometryReader { box in
 			ZStack(alignment: .bottom) {
-				TimelineView(.animation(minimumInterval: calm || governor.level != "full" ? governor.frame : nil, paused: hidden || governor.level == "saving" || !governor.seen)) { timeline in
+				TimelineView(.animation(minimumInterval: calm || governor.level != "full" ? 1.0 / 30 : nil, paused: hidden || governor.level == "saving" || !governor.seen)) { timeline in
 					Canvas { context, size in
 						let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 						let step = timeline.date.timeIntervalSince(aim.last)
@@ -510,15 +511,19 @@ struct Idle: View {
 						Idle.mesh(context, size, t, scene)
 						let (middle, depth) = Idle.place(size, rest, 0, 0, 40)
 						Idle.pieces(context, size, t, scene, aim, calm, tales, lettering, middle)
+						let halo = Double(min(size.width, size.height)) * 0.34 * depth
+						context.fill(Path(ellipseIn: CGRect(x: middle.x - halo, y: middle.y - halo, width: halo * 2, height: halo * 2)), with: .radialGradient(Gradient(colors: [Color(nsColor: Sheet.tone(0x15161a, 0.92)), Color(nsColor: Sheet.tone(0x15161a, 0.7)), Color(nsColor: Sheet.tone(0x15161a, 0))]), center: middle, startRadius: 0, endRadius: CGFloat(halo)))
 						Idle.owl(context, size, t, aim, middle, depth)
 					}
 				}
 				VStack(spacing: 4) {
 					Text("Slyed").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white.opacity(0.9))
-					Text("See every change before it lands").font(.system(size: 12)).foregroundStyle(Ink.dim)
-					Text("Open a file from the sidebar · ⌘K to search").font(.system(size: 12)).foregroundStyle(Ink.dim)
-					Text(sight.vitals).font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim)
+					Text("See every change before it lands").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.75))
+					Text("Open a file from the sidebar · ⌘K to search").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.75))
+					Text(sight.vitals).font(.system(size: 10)).monospacedDigit().foregroundStyle(Color.white.opacity(0.6))
 				}
+				.padding(.horizontal, 28).padding(.vertical, 14)
+				.background(RoundedRectangle(cornerRadius: 18).fill(Color(nsColor: Sheet.tone(0x15161a, 0.8))).blur(radius: 12))
 				.padding(.bottom, box.size.height * 0.09)
 				.allowsHitTesting(false)
 			}
