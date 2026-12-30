@@ -652,7 +652,7 @@ struct Flow: View {
 		.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.lift))
 		.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
 		.fixedSize()
-		.position(x: spot.midX, y: above > 12 ? above : spot.maxY + 14)
+		.position(x: max(spot.midX, side + 72), y: above > 12 ? above : spot.maxY + 14)
 	}
 
 	func writer(_ writing: Writing) -> some View {
