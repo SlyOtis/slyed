@@ -4,6 +4,7 @@ import Chrome
 
 struct Talking: View {
 	@ObservedObject var model: Model
+	let window: CGSize
 	@FocusState private var focus: Bool
 	@State private var picked: [String] = []
 
@@ -66,8 +67,14 @@ struct Talking: View {
 						}
 					}
 				}
-				TextField("Answer " + agent.name, text: $model.reply, axis: .vertical)
+				TextField("", text: $model.reply, axis: .vertical)
 					.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 13)).lineLimit(2...8).focused($focus)
+					.background(alignment: .topLeading) {
+						if model.reply.isEmpty {
+							Text("Answer " + agent.name).font(.system(size: 13)).foregroundStyle(Ink.dim).lineLimit(1).allowsHitTesting(false)
+						}
+					}
+					.accessibilityLabel("Answer " + agent.name)
 					.onSubmit { send() }
 				HStack(spacing: 5) {
 					Text("↵").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(Ink.dim)
@@ -116,10 +123,14 @@ struct Talking: View {
 	var body: some View {
 		if let talk = model.talk {
 			VStack(spacing: 0) {
-				HStack(spacing: 8) {
-					Circle().fill(talk.agent?.color ?? Ink.dim).frame(width: 9, height: 9)
-					Mentioned(model: model, text: talk.title, base: model.base, size: 13, semibold: true, lines: 1, lazy: true)
-					Mentioned(model: model, text: talk.detail, base: model.base, size: 11, color: Ink.dim, lines: 1, lazy: true)
+				HStack(alignment: .top, spacing: 8) {
+					Circle().fill(talk.agent?.color ?? Ink.dim).frame(width: 9, height: 9).padding(.top, 4)
+					VStack(alignment: .leading, spacing: 3) {
+						Mentioned(model: model, text: talk.title, base: model.base, size: 13, semibold: true, lines: 2, lazy: true)
+						if !talk.detail.isEmpty {
+							Mentioned(model: model, text: talk.detail, base: model.base, size: 11, color: Ink.dim, lines: 2, lazy: true)
+						}
+					}
 					Spacer(minLength: 8)
 					Icon(name: "xmark", tip: "Close, esc") { model.talk = nil }
 				}
@@ -133,17 +144,14 @@ struct Talking: View {
 					.defaultScrollAnchor(.bottom)
 					.scrollIndicators(.visible)
 				}
+				Spacer(minLength: 0)
 				if let agent = talk.agent {
 					composer(agent)
 				}
 			}
-			.foregroundStyle(Ink.fg)
 			.focusEffectDisabled()
-			.background(.regularMaterial, in: RoundedRectangle(cornerRadius: Ink.float))
-			.overlay(RoundedRectangle(cornerRadius: Ink.float).strokeBorder(Ink.line, lineWidth: 1))
-			.shadow(color: .black.opacity(0.45), radius: 28, y: 10)
-			.frame(maxWidth: 900, maxHeight: 720)
-			.environment(\.openURL, OpenURLAction { model.follow($0) })
+			.frame(height: max(window.height - 80, 380))
+			.modifier(Dialog(model: model, window: window, share: 0.45, least: 520, most: 640))
 			.onAppear { focus = true }
 		}
 	}

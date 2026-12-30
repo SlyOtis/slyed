@@ -602,12 +602,12 @@ struct QuestionsPanel: View {
 			GeometryReader { box in
 				VStack(spacing: 0) {
 					if !asking.sid.isEmpty {
-						transcript.frame(maxHeight: box.size.height * 0.5)
+						transcript.frame(maxHeight: .infinity)
+					} else {
+						list.frame(minHeight: 120, maxHeight: .infinity)
 						Rectangle().fill(Ink.line).frame(height: 1)
+						detail.frame(maxHeight: box.size.height * 0.62, alignment: .bottom).fixedSize(horizontal: false, vertical: true)
 					}
-					list.frame(minHeight: 120, maxHeight: .infinity)
-					Rectangle().fill(Ink.line).frame(height: 1)
-					detail.frame(maxHeight: box.size.height * 0.62, alignment: .bottom).fixedSize(horizontal: false, vertical: true)
 				}
 			}
 			.frame(height: max(window.height - 130, 380))

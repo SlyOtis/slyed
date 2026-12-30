@@ -407,7 +407,7 @@ final class Model: ObservableObject {
 	struct Talk {
 		let agent: Agent?
 		let title: String
-		let detail: String
+		var detail: String
 		let text: String
 		var lines: [String]
 	}

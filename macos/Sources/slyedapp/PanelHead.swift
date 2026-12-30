@@ -43,8 +43,14 @@ struct Reply<Controls: View>: View {
 
 	var body: some View {
 		VStack(spacing: 4) {
-			TextField(hint, text: $text, axis: .vertical)
+			TextField("", text: $text, axis: .vertical)
 				.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 13)).lineLimit(1...6)
+				.background(alignment: .topLeading) {
+					if text.isEmpty {
+						Text(hint).font(.system(size: 13)).foregroundStyle(Ink.dim).lineLimit(1).allowsHitTesting(false)
+					}
+				}
+				.accessibilityLabel(hint)
 				.padding(.horizontal, 4).padding(.top, 4)
 				.focused($typing)
 				.onSubmit(send)

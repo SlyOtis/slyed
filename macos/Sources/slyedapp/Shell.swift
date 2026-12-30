@@ -402,12 +402,7 @@ struct Shell: View {
 
 	@ViewBuilder var bar: some View {
 		if model.boardOpen {
-			let chat = !model.hidden.contains("chat")
-			Toggles {
-				Icon(name: "rectangle.split.3x1", on: chat && !model.graph && !model.drawing, size: 11, tip: "Agents: the live work of every session below the lanes") { model.lower(false) }
-				Icon(name: "circle.hexagongrid", on: chat && model.graph, size: 11, tip: "Graph: sessions, agents, tasks, commits and the files they changed, in 3D and live") { model.lower(true) }
-				Icon(name: "point.3.connected.trianglepath.dotted", on: chat && model.drawing, size: 11, tip: "Drawing: the folders, files, symbols, dependencies, plans and records of the repo, drawn from slyed graph") { model.lower(false, true) }
-			}
+			EmptyView()
 		} else if !model.inspected.isEmpty {
 			Text(model.short(model.inspected)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
 			Toggles {
@@ -533,6 +528,12 @@ struct Shell: View {
 						let chat = !model.hidden.contains("chat")
 						Icon(name: "magnifyingglass", tip: "Search the board: the tasks by number, title, kind, status, branch and session, filtered by domain") { model.seek() }
 						BoardBar()
+						Rectangle().fill(Ink.line).frame(width: 1, height: 14).padding(.horizontal, 3)
+						Toggles {
+							Icon(name: "person.2", on: chat && !model.graph && !model.drawing, tip: "Agents: the live work of every session below the lanes") { model.lower(false) }
+							Icon(name: "circle.hexagongrid", on: chat && model.graph, tip: "Graph: sessions, agents, tasks, commits and the files they changed, in 3D and live") { model.lower(true) }
+							Icon(name: "scribble.variable", on: chat && model.drawing, tip: "Drawing: the folders, files, symbols, dependencies, plans and records of the repo, drawn from slyed graph") { model.lower(false, true) }
+						}
 						Queue(model: model, live: model.live)
 						Icon(name: chat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right", tip: chat ? "Hide the agents below the lanes" : "Show the agents below the lanes") { model.chat() }
 					}
@@ -819,13 +820,6 @@ struct Shell: View {
 		.background(Ink.backdrop)
 		.overlay(alignment: .top) {
 			ZStack(alignment: .top) {
-			if model.talk != nil {
-				ZStack {
-					Color.black.opacity(0.4).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.talk = nil }
-					Talking(model: model).movable().padding(24).transition(.scale(scale: 0.95).combined(with: .opacity))
-				}
-				.zIndex(2)
-			}
 			if model.filtering {
 				ZStack {
 					Color.black.opacity(0.4).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.filtering = false }
@@ -846,12 +840,19 @@ struct Shell: View {
 							.padding(.top, 50).padding(.trailing, 10)
 							.transition(.move(edge: .trailing).combined(with: .opacity))
 					}
+					if model.talk != nil {
+						Color.black.opacity(0.25).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.talk = nil }.transition(.opacity)
+						Talking(model: model, window: window.size)
+							.padding(.top, 50).padding(.trailing, 10)
+							.transition(.move(edge: .trailing).combined(with: .opacity))
+					}
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.talk != nil)
 				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.screen)
 				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.questionsOpen)
 			}
-			.allowsHitTesting(model.questionsOpen || model.screen == "project")
+			.allowsHitTesting(model.questionsOpen || model.screen == "project" || model.talk != nil)
 			if !model.peeked.isEmpty {
 				ZStack {
 					Color.black.opacity(0.45).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.peeked = "" }

@@ -221,7 +221,7 @@ The live picture of the work, the first foldable section of the Process page (`S
 ### Board
 The tasks and the live work of every agent (`Board.swift`). Two icons over the upper part switch it between the lanes and the order, and the choice is kept.
 
-- **Lanes:** one column per status, its cards by focus, priority, domain, bugs first, then number.
+- **Lanes:** one column per status, its cards by focus, priority, domain, bugs first, then number. The lanes are draft, doing, review, blocked and done, and no other status makes a lane: an open card stands in draft, a building card in doing, a staged or testing card in review, any other in draft, and the card says its status. A card's head fits its lane: the labels fall back to their signs, then the project name leaves, then the labels take a row of their own; the number and the age never wrap.
 - **Order:** the open tasks as modules (`BoardGraph.swift`), one column per wave from left to right, the highest priority on top; a task with no wave stands in a last column, "unplaced". A module says the status, `blocked` when it waits, the domain, the priority and what it waits on. A wire runs from a task to each task that depends on it. A click opens the task as a card does. It scrolls both ways and nothing in it moves until the data changes.
 
 ### Design page

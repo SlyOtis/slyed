@@ -10,7 +10,13 @@ struct Board: View {
 	@Namespace private var places
 	@State private var grown: Set<String> = []
 	@State private var listing: [String: [Touch.Piece]] = [:]
-	static let order = ["draft", "open", "doing", "staged", "review", "blocked", "done"]
+	static let order = ["draft", "doing", "review", "blocked", "done"]
+	static let held = ["open": "draft", "building": "doing", "staged": "review", "testing": "review"]
+
+	// The lane a status stands in: its own when it is one of the five in `order`, else the lane `held` names, else draft. No status makes a lane.
+	static func lane(_ status: String) -> String {
+		order.contains(status) ? status : held[status] ?? "draft"
+	}
 	static let asked = Ink.warn
 	static let domains: [(String, Int)] = [("frontend", 0x56a8f5), ("data", 0x6aab73), ("access", 0xe8bf6a), ("backend", 0xc77dbb), ("documentation", 0x9aa0a8)]
 
@@ -22,14 +28,24 @@ struct Board: View {
 
 	static let signs: [String: String] = ["bug": "ladybug.fill", "feature": "sparkles", "frontend": "macwindow", "data": "cylinder.split.1x2", "access": "key.fill", "backend": "server.rack", "documentation": "doc.text"]
 
-	func label(_ text: String, _ tint: Color) -> some View {
-		let sign = Image(systemName: Board.signs[text] ?? "tag").font(.system(size: 9, weight: .medium))
-		return ViewThatFits(in: .horizontal) {
-			HStack(spacing: 3) {
-				sign
-				Text(text).font(.system(size: 9.5, weight: .medium)).lineLimit(1).fixedSize()
-			}
+	// `short` nil lets the label choose by the room it gets, true is the sign alone, false the sign and the word.
+	func label(_ text: String, _ tint: Color, short: Bool? = nil) -> some View {
+		let sign = Image(systemName: Board.signs[text] ?? "tag").font(.system(size: 9, weight: .medium)).frame(width: 12, height: 11)
+		let full = HStack(spacing: 3) {
 			sign
+			Text(text).font(.system(size: 9.5, weight: .medium)).lineLimit(1).fixedSize()
+		}
+		return Group {
+			if short == true {
+				sign
+			} else if short == false {
+				full
+			} else {
+				ViewThatFits(in: .horizontal) {
+					full
+					sign
+				}
+			}
 		}
 		.foregroundStyle(tint).padding(.horizontal, 5).padding(.vertical, 1.5).background(Capsule().fill(tint.opacity(0.16))).tip(text)
 	}
@@ -212,6 +228,46 @@ struct Board: View {
 		.frame(width: 20, height: 18)
 	}
 
+	func number(_ card: Card) -> some View {
+		Text("#" + card.number).font(.system(size: 10, design: .monospaced)).foregroundStyle(Ink.accent).lineLimit(1).fixedSize()
+	}
+
+	@ViewBuilder func tags(_ card: Card, short: Bool) -> some View {
+		if !card.kind.isEmpty {
+			label(card.kind, card.kind == "bug" ? Ink.bad : Ink.dim, short: short)
+		}
+		if let tone = Board.domains.first(where: { $0.0 == card.domain }) {
+			label(card.domain, Color(nsColor: Sheet.tone(tone.1)), short: short)
+		}
+	}
+
+	func project(_ card: Card) -> some View {
+		Text((card.repo as NSString).lastPathComponent).font(.system(size: 10)).foregroundStyle(Ink.dim).lineLimit(1).fixedSize()
+	}
+
+	@ViewBuilder func state(_ card: Card, _ workers: [Feed], _ asking: Bool) -> some View {
+		ForEach(workers) { feed in
+			Circle().fill(feed.busy ? Ink.busy : Ink.dim).frame(width: 6, height: 6).tip(feed.name + " · " + feed.detail)
+		}
+		if asking {
+			Image(systemName: "questionmark.bubble.fill").font(.system(size: 10)).foregroundStyle(Board.asked)
+				.contentShape(Rectangle())
+				.cursor(.pointingHand).onTapGesture {
+					if let feed = workers.first(where: { !$0.questions.isEmpty }) {
+						ask(feed)
+					} else {
+						model.inquiry = card.repo
+						if model.questionsOpen { model.loadQuestions() } else { model.openQuestions() }
+					}
+				}
+				.tip("Open questions, click opens them in the questions panel")
+		}
+		if Board.lane(card.status) != card.status {
+			Text(card.status).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Board.tone(card.status)).lineLimit(1).fixedSize().tip("Status " + card.status + ", shown in the " + Board.lane(card.status) + " lane")
+		}
+		Text(Board.age(card.updated)).font(.system(size: 9.5)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1).fixedSize().tip("Last changed " + card.updated.formatted(date: .abbreviated, time: .shortened))
+	}
+
 	func card(_ card: Card, _ workers: [Feed], _ repos: Int) -> some View {
 		let asking = card.questions > 0 || workers.contains { !$0.questions.isEmpty }
 		let moved = live.moves.first { $0.card == card.id && !$0.from.isEmpty && Date().timeIntervalSince($0.at) < 90 }
@@ -219,45 +275,37 @@ struct Board: View {
 		let fill: Color = moved == nil ? Ink.tile : glow.opacity(0.12)
 		let edge: Color = asking ? Board.asked.opacity(0.6) : moved == nil ? Ink.line : glow.opacity(0.7)
 		return VStack(alignment: .leading, spacing: 3) {
-			HStack(spacing: 5) {
-				Text("#" + card.number).font(.system(size: 10, design: .monospaced)).foregroundStyle(Ink.accent)
-				if !card.kind.isEmpty {
-					label(card.kind, card.kind == "bug" ? Ink.bad : Ink.dim)
+			ViewThatFits(in: .horizontal) {
+				HStack(spacing: 5) {
+					number(card)
+					tags(card, short: false)
+					if repos > 1 { project(card) }
+					Spacer(minLength: 2)
+					state(card, workers, asking)
 				}
-				if let tone = Board.domains.first(where: { $0.0 == card.domain }) {
-					label(card.domain, Color(nsColor: Sheet.tone(tone.1)))
+				HStack(spacing: 5) {
+					number(card)
+					tags(card, short: true)
+					if repos > 1 { project(card) }
+					Spacer(minLength: 2)
+					state(card, workers, asking)
 				}
-				if repos > 1 {
-					Text((card.repo as NSString).lastPathComponent).font(.system(size: 10)).foregroundStyle(Ink.dim).lineLimit(1)
+				HStack(spacing: 5) {
+					number(card)
+					tags(card, short: true)
+					Spacer(minLength: 2)
+					state(card, workers, asking)
 				}
-				Spacer(minLength: 2)
-				ForEach(workers) { feed in
-					Circle().fill(feed.busy ? Ink.busy : Ink.dim).frame(width: 6, height: 6).tip(feed.name + " · " + feed.detail)
+				VStack(alignment: .leading, spacing: 3) {
+					HStack(spacing: 5) {
+						number(card)
+						Spacer(minLength: 2)
+						state(card, workers, asking)
+					}
+					HStack(spacing: 5) { tags(card, short: true) }
 				}
-				if asking {
-					Image(systemName: "questionmark.bubble.fill").font(.system(size: 10)).foregroundStyle(Board.asked)
-						.contentShape(Rectangle())
-						.cursor(.pointingHand).onTapGesture {
-							if let feed = workers.first(where: { !$0.questions.isEmpty }) {
-								ask(feed)
-							} else {
-								model.inquiry = card.repo
-								if model.questionsOpen { model.loadQuestions() } else { model.openQuestions() }
-							}
-						}
-						.tip("Open questions, click opens them in the questions panel")
-				}
-				Text(Board.age(card.updated)).font(.system(size: 9.5)).monospacedDigit().foregroundStyle(Ink.dim).tip("Last changed " + card.updated.formatted(date: .abbreviated, time: .shortened))
 			}
 			Mentioned(model: model, text: card.title, base: model.base, lines: 3, lazy: true).fixedSize(horizontal: false, vertical: true)
-			if let moved {
-				HStack(spacing: 4) {
-					Text(moved.from).foregroundStyle(Board.tone(moved.from))
-					Image(systemName: "arrow.right").font(.system(size: 7, weight: .bold))
-					Text(moved.to).foregroundStyle(Board.tone(moved.to))
-				}
-				.font(.system(size: 9.5, weight: .medium)).foregroundStyle(Ink.dim)
-			}
 			if !card.tree.isEmpty {
 				Label(card.tree, systemImage: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
 			}
@@ -288,7 +336,12 @@ struct Board: View {
 		let agent = model.tick.agents.first { $0.name == card.session } ?? workers.first.flatMap { feed in model.tick.agents.first { $0.sid == feed.group } }
 		DispatchQueue.global().async {
 			let text = taskText(card.repo, card.number)
-			DispatchQueue.main.async { model.converse(agent, "#" + card.number + " " + card.title, agent?.logs.first ?? "", text) }
+			DispatchQueue.main.async {
+				model.converse(agent, "#" + card.number + " " + card.title, agent?.logs.first ?? "", text)
+				let facts = [card.status, card.kind, card.domain, card.priority > 0 ? "priority \(card.priority)" : "", card.wave > 0 ? "wave \(card.wave)" : "", card.depends.isEmpty ? "" : "after " + card.depends.map { "#" + $0 }.joined(separator: " "),
+					card.tree, (card.repo as NSString).lastPathComponent, card.session.isEmpty ? "" : model.named(card.session), "changed " + Board.age(card.updated)]
+				model.talk?.detail = facts.filter { !$0.isEmpty }.joined(separator: " · ")
+			}
 		}
 	}
 
@@ -351,10 +404,9 @@ struct Board: View {
 
 	@ViewBuilder func board(_ size: CGSize) -> some View {
 		let picked = live.cards.filter(model.passes)
-		let lanes = Dictionary(grouping: picked.filter { !self.lanes.cleaned.contains($0.id) }, by: \.status)
-		let present = Set(live.cards.map(\.status))
+		let lanes = Dictionary(grouping: picked.filter { !self.lanes.cleaned.contains($0.id) }, by: { Board.lane($0.status) })
 		let repos = Set(live.cards.map(\.repo)).count
-		let shown = Board.order.filter { ["draft", "doing", "review", "blocked", "done"].contains($0) || present.contains($0) } + present.subtracting(Board.order).sorted()
+		let shown = Board.order
 		let chat = !model.hidden.contains("chat")
 		let whole = chat && model.graph && model.whole
 		let usual = 1 / Double(max(shown.count, 1))
