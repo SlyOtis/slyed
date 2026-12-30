@@ -10,6 +10,9 @@ struct Resolver {
 	var swiftModules: [String: String] = [:]
 	var packageDirs: Set<String> = []
 	var crateRoots: Set<String> = []
+	var jvmFiles: [String: Int] = [:]
+	var jvmDirs: [String: String] = [:]
+	var pythonDirs: Set<String> = []
 
 	static let exts = [".ts", ".tsx", ".vue", ".svelte", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".d.ts"]
 
@@ -27,6 +30,18 @@ struct Resolver {
 					let prefix = String(file.path[..<range.upperBound]) + name
 					swiftModules[String(name)] = swiftModules[String(name)] ?? prefix
 				}
+			}
+		}
+		for file in files.sorted(by: { $0.path < $1.path }) {
+			if file.language == "python" { pythonDirs.insert(Index.dir(file.path)) }
+			guard Parse.group(file.language) == "jvm" else { continue }
+			let stem = (file.path as NSString).deletingPathExtension.split(separator: "/")
+			for from in stem.indices {
+				let suffix = stem[from...].joined(separator: "/")
+				jvmFiles[suffix] = jvmFiles[suffix] ?? file.id
+				guard from < stem.count - 1 else { continue }
+				let folder = stem[from..<(stem.count - 1)].joined(separator: "/")
+				jvmDirs[folder] = jvmDirs[folder] ?? Index.dir(file.path)
 			}
 		}
 		for module in modules {
@@ -103,8 +118,49 @@ struct Resolver {
 		return nil
 	}
 
+	func resolveJvm(_ raw: String) -> (file: Int?, dir: String?, module: String?) {
+		var parts = raw.components(separatedBy: ".")
+		let wildcard = parts.last == "*"
+		if wildcard { parts.removeLast() }
+		let whole = parts.joined(separator: "/")
+		let outer = parts.dropLast().joined(separator: "/")
+		if wildcard, let dir = jvmDirs[whole] { return (nil, dir, nil) }
+		if let id = jvmFiles[whole] { return (id, nil, nil) }
+		if parts.count > 2 {
+			if let id = jvmFiles[outer] { return (id, nil, nil) }
+			if !wildcard, let dir = jvmDirs[outer] { return (nil, dir, nil) }
+		}
+		return (nil, nil, raw)
+	}
+
+	func resolvePython(_ from: String, _ raw: String) -> (file: Int?, dir: String?, module: String?) {
+		let dots = raw.prefix { $0 == "." }.count
+		let parts = raw.dropFirst(dots).split(separator: ".").map(String.init)
+		var bases = Index.ancestors(Index.dir(from)) + [".", "src"]
+		if dots > 0 {
+			var base = Index.dir(from)
+			for _ in 1..<dots { base = Index.dir(base) }
+			bases = [base]
+		}
+		func joined(_ base: String, _ count: Int) -> String {
+			((base == "." ? [] : [base]) + parts.prefix(count)).joined(separator: "/")
+		}
+		for base in bases {
+			for count in stride(from: parts.count, through: max(parts.count - 1, dots > 0 ? 0 : 1), by: -1) {
+				let path = joined(base, count)
+				if let id = ids[path + ".py"] ?? ids[path.isEmpty ? "__init__.py" : path + "/__init__.py"] { return (id, nil, nil) }
+			}
+		}
+		for base in bases where !parts.isEmpty && pythonDirs.contains(joined(base, parts.count)) {
+			return (nil, joined(base, parts.count), nil)
+		}
+		return (nil, nil, dots > 0 ? raw : parts.first ?? raw)
+	}
+
 	func resolve(_ from: String, _ language: String, _ raw: String) -> (file: Int?, dir: String?, module: String?) {
 		switch language {
+		case "kotlin", "java": return resolveJvm(raw)
+		case "python": return resolvePython(from, raw)
 		case "ts", "js", "vue", "svelte":
 			if raw.hasPrefix(".") {
 				if let id = probe(Index.dir(from) == "." ? raw : Index.dir(from) + "/" + raw) { return (id, nil, nil) }
@@ -188,7 +244,7 @@ struct Resolver {
 }
 
 extension Index {
-	static let usage = "usage: slyed index [--full]|all [--full]|files [<dir>] [--json]|find <symbol> [--limit n]|deps <file>|deps --outside|uses [<symbol>|<file>|<folder>] [--limit n]|tests [<file>...] [--json]|stat|history [n|--all]|checkout <path> [<commit>]|checkout --tree <commit> <folder>|revisions <path>|at <sha> find <symbol>|at <sha> files [dir]|log <symbol> [--limit n]|repeats [--min n] [--limit n] [--json]|toc <file.md> [--json]|generated [<path>...] [--json]|manifest [<folder>]|baseline|drift [--json]"
+	static let usage = "usage: slyed index [--full] [--force]|all [--full] [--force]|files [<dir>] [--json]|find <symbol> [--limit n]|deps <file>|deps --outside|uses [<symbol>|<file>|<folder>] [--limit n]|tests [<file>...] [--json]|stat|history [n|--all]|checkout <path> [<commit>]|checkout --tree <commit> <folder>|revisions <path>|at <sha> find <symbol>|at <sha> files [dir]|log <symbol> [--limit n]|repeats [--min n] [--limit n] [--json]|toc <file.md> [--json]|generated [<path>...] [--json]|manifest [<folder>]|baseline|drift [--json]"
 	static let largest = 1_500_000
 	static let common = 40
 	static let skipped: Set<String> = ["node_modules", "vendor", "dist", "build", "target", ".build", ".git", ".svelte-kit", ".nuxt", ".output", "Pods", "DerivedData", ".venv", "coverage"]
@@ -356,6 +412,9 @@ extension Index {
 			}
 			func target(_ dir: String) -> String? {
 				let parts = dir.split(separator: "/").map(String.init)
+				if Parse.group(here.language) == "jvm" {
+					return parts.lastIndex { $0 == "java" || $0 == "kotlin" }.map { parts[($0 + 1)...].joined(separator: "/") }
+				}
 				guard let at = parts.firstIndex(where: { $0 == "Sources" || $0 == "Tests" }), at + 1 < parts.count else { return nil }
 				return parts[0...(at + 1)].joined(separator: "/")
 			}
@@ -364,8 +423,8 @@ extension Index {
 			let sameFile = all.filter { $0.file == row.int(1) }
 			let sameDir = all.filter { $0.dir == here.dir }
 			let imported = all.filter(reached)
-			let closed = ["go", "web", "swift", "rust"].contains(Parse.group(here.language))
-			let sameTarget = here.language == "swift" ? all.filter { target($0.dir) != nil && target($0.dir) == target(here.dir) } : []
+			let closed = ["go", "web", "swift", "rust", "jvm", "python"].contains(Parse.group(here.language))
+			let sameTarget = ["swift", "kotlin", "java"].contains(here.language) ? all.filter { target($0.dir) != nil && target($0.dir) == target(here.dir) } : []
 			if carried {
 				picked = all.min { (rank($0), $0.path) < (rank($1), $1.path) }?.id
 			} else if !sameFile.isEmpty {
@@ -733,9 +792,9 @@ extension Index {
 		let here = FileManager.default.currentDirectoryPath
 		let top = root(here)
 		switch args.first ?? "" {
-		case "", "--full":
-			guard Consent.allows(top, "index") else { return Base.fail(off(top), 3) }
-			guard let summary = refresh(top, full: args.first == "--full") else { return Base.fail("index: cannot open \(database)", 1) }
+		case "", "--full", "--force":
+			guard args.contains("--force") || Consent.allows(top, "index") else { return Base.fail(off(top), 3) }
+			guard let summary = refresh(top, full: args.contains("--full")) else { return Base.fail("index: cannot open \(database)", 1) }
 			Base.say(report(summary))
 			if let store = open(), let project = Index.project(store, top) {
 				let done = Memory.link(top, store, project)
@@ -856,7 +915,7 @@ extension Index {
 		let kept = importers.filter { row in
 			if row.int(2) == file.int(0) { return true }
 			let target = row.text(3)
-			return language == "go" ? target == dir(path) && row.text(0) != path : language == "swift" && path.hasPrefix(target + "/") && row.text(0) != path
+			return ["go", "kotlin", "java", "python"].contains(language) ? target == dir(path) && row.text(0) != path : language == "swift" && path.hasPrefix(target + "/") && row.text(0) != path
 		}
 		Base.say("importers \(kept.count)")
 		for row in kept {

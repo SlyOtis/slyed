@@ -22,7 +22,7 @@ struct Orbit: View {
 	static let reader = DispatchQueue(label: "no.slytech.slyed.orbit", qos: .userInitiated)
 
 	static func tint(_ kind: String) -> NSColor {
-		Sheet.tone(kinds.first { $0.0 == kind }?.2 ?? 0x9aa0a8)
+		Sheet.tone((kinds + Drawing.forms).first { $0.0 == kind }?.2 ?? 0x9aa0a8)
 	}
 
 	static func lay(_ agents: [Agent], _ feeds: [Feed], _ cards: [Card], _ commits: [Commit], _ trees: [String: String], _ repos: [String], _ moves: [Move], code: ([Galaxy.Spot], [(String, String)]) = ([], [])) -> ([Galaxy.Spot], [(String, String)], [String: String]) {
@@ -353,7 +353,8 @@ struct Orbit: View {
 		Orbit.reader.async {
 			let made = Code()
 			made.open(atlas)
-			let first = atlas.isEmpty ? nil : made.lay(made.far, made.center)
+			let first = made.modules.isEmpty ? nil : made.lay(made.far, made.center)
+			let top = made.modules.isEmpty && !atlas.isEmpty ? projectRoot(atlas) : ""
 			DispatchQueue.main.async {
 				guard atlas == self.atlas else { return }
 				if let first {
@@ -362,6 +363,7 @@ struct Orbit: View {
 				code = made
 				if !within.isEmpty, made.modules.isEmpty, made.frame.shown.hasPrefix("no ") {
 					model.reindex(atlas, once: true)
+					made.frame.shown = model.unbuilt[top] ?? made.frame.shown
 				}
 				lens = made.frame.shown
 				if !atlas.isEmpty {
@@ -394,7 +396,7 @@ struct Orbit: View {
 	}
 
 	func zoomed(_ far: CGFloat, _ aim: SCNVector3) {
-		guard !atlas.isEmpty, code.key(far, aim) != code.frame.key else { return }
+		guard !code.modules.isEmpty, code.key(far, aim) != code.frame.key else { return }
 		DispatchQueue.main.async {
 			guard code.key(far, aim) != code.frame.key else { return }
 			let held = code
@@ -412,7 +414,11 @@ struct Orbit: View {
 	}
 
 	var body: some View {
-		let counted = Dictionary(grouping: laid.0, by: \.kind).mapValues(\.count)
+		let counted = Dictionary(grouping: laid.0) { Drawing.look($0.kind, code.frame.placed[$0.id]?.form ?? "") }.mapValues(\.count)
+		let listed = (within.isEmpty ? Orbit.kinds : Orbit.kinds.filter { Orbit.code.contains($0.0) || $0.0 == "file" }).flatMap { entry in
+			let seen = entry.0 == "symbol" ? (Drawing.forms + [entry]).filter { counted[$0.0] != nil } : []
+			return seen.isEmpty ? [entry] : seen
+		}
 		let spot = laid.0.first { $0.id == over }
 		ZStack(alignment: .topLeading) {
 			Graph(spots: laid.0, links: laid.1, flashes: laid.2, hover: { over = $0 }, pick: pick, read: read, home: home, moved: zoomed)
@@ -439,7 +445,7 @@ struct Orbit: View {
 				}
 				Spacer(minLength: 0)
 				HStack(spacing: 12) {
-					ForEach(within.isEmpty ? Orbit.kinds : Orbit.kinds.filter { Orbit.code.contains($0.0) || $0.0 == "file" }, id: \.0) { kind in
+					ForEach(listed, id: \.0) { kind in
 						HStack(spacing: 5) {
 							Circle().fill(Color(nsColor: Sheet.tone(kind.2))).frame(width: 6, height: 6).shadow(color: Color(nsColor: Sheet.tone(kind.2)), radius: 3)
 							Text("\(counted[kind.0] ?? 0) " + kind.1).monospacedDigit()
@@ -462,6 +468,7 @@ struct Orbit: View {
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.onAppear { chart() }
 		.onChange(of: atlas) { chart() }
+		.onChange(of: model.indexed) { chart() }
 		.onChange(of: over) { study() }
 		.onChange(of: model.graphAim) {
 			aim()
@@ -490,6 +497,7 @@ extension Orbit {
 			var weight: Int
 			var path: String
 			var line: Int?
+			var form = ""
 		}
 
 		static let names = ["modules", "packages", "files", "symbols"]
@@ -730,7 +738,7 @@ extension Orbit {
 					let turn = CGFloat(k) * 2.39996
 					let reach = 0.05 * sqrt(CGFloat(k) + 1)
 					list.append(Place(id: "y:\(n[0])", kind: "symbol", title: row[3], label: row[3], detail: "\(row[2]) · \(n[5]) refs from \(n[6]) files in \(n[7]) callers · calls \(n[8]) · \(n[9]) tasks" + (n[10] == 1 ? " · unused" : ""),
-						at: SCNVector3(file.at.x + reach * cos(turn), file.at.y + reach * sin(turn), file.at.z + 0.02), size: Code.grow(0.012, 0.007, n[5]), weight: n[5], path: file.path, line: n[4]))
+						at: SCNVector3(file.at.x + reach * cos(turn), file.at.y + reach * sin(turn), file.at.z + 0.02), size: Code.grow(0.012, 0.007, n[5]), weight: n[5], path: file.path, line: n[4], form: row[2]))
 					symbols.append(n[0])
 				}
 				let all = symbols.map(String.init).joined(separator: ",")
@@ -753,7 +761,7 @@ extension Orbit {
 			}
 			out.placed = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 			out.laid = (list.map { place in
-				let tint = Orbit.tint(place.kind)
+				let tint = Orbit.tint(Drawing.look(place.kind, place.form))
 				let color = place.detail.hasSuffix("unused") ? tint.blended(withFraction: 0.6, of: .gray) ?? tint : tint
 				return Galaxy.Spot(id: place.id, kind: place.kind, title: place.title, detail: place.detail, color: color, size: place.size, at: place.at, live: false, label: named.contains(place.id) ? place.label : "", target: place.path, font: font)
 			}, links)

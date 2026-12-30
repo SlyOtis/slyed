@@ -14,9 +14,9 @@ enum Trail {
 	}
 
 	static func tokens(_ source: [UInt8], _ language: String) -> [Piece] {
-		let slash = ["go", "ts", "js", "vue", "svelte", "swift", "rust"].contains(language)
+		let slash = ["go", "ts", "js", "vue", "svelte", "swift", "rust", "kotlin", "java"].contains(language)
 		let dash = language == "sql"
-		let hash = language == "shell"
+		let hash = language == "shell" || language == "python"
 		let html = language == "vue" || language == "svelte"
 		let multi = language == "shell" || language == "sql"
 		let count = source.count

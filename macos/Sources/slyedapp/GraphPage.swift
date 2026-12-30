@@ -63,7 +63,6 @@ struct GraphBar: View {
 		let file = path != root ? path : model.file.hasPrefix(root + "/") ? model.file : ""
 		let dir = file == path && GraphBar.folder(file)
 		HStack(spacing: 7) {
-			Text(model.short(path)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
 			Toggles {
 				choice("Work", "work", "The worktrees, tasks and sessions of this repo: which tools each model called, what it ran and which files it read and edited, with when")
 				choice("Code", "repo", "The folders, files and functions of this repo and what each calls, uses and imports")

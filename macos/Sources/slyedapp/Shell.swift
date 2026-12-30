@@ -412,7 +412,7 @@ struct Shell: View {
 			Icon(name: "arrow.clockwise", tip: "Index Now") { model.indexNow(model.inspected) }
 			Icon(name: "xmark", tip: "Close Architecture, esc") { model.inspected = "" }
 		} else if !model.graphed.isEmpty, !model.kitOpen, !model.memoryOpen {
-			GraphBar(model: model)
+			Text(model.short(model.graphed)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
 		} else if model.kitOpen {
 			Text(model.short(model.base)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
 		} else {
@@ -558,6 +558,9 @@ struct Shell: View {
 							Icon(name: "plus.forwardslash.minus", on: model.diff, tip: "Inline diff against " + model.depot.base + ", ⇧⌘D", action: model.flip)
 							Icon(name: "arrow.left.arrow.right", on: model.sides, tip: "Side by side with " + model.depot.base, action: model.flipSides)
 						}
+					}
+					if !model.graphed.isEmpty, model.inspected.isEmpty, !model.boardOpen, !model.kitOpen, !model.memoryOpen {
+						GraphBar(model: model)
 					}
 					Rectangle().fill(Ink.line).frame(width: 1, height: 14).padding(.horizontal, 3)
 					HStack(spacing: 4) {

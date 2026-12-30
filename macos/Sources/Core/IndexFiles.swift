@@ -5,7 +5,7 @@ import Store
 extension Index {
 	// Every project the store knows indexed again, one after another; a root that is gone or has the index off is skipped.
 	static func all(_ args: [String]) -> Int32 {
-		guard args.allSatisfy({ $0 == "--full" }) else { return Base.fail(usage, 2) }
+		guard args.allSatisfy({ $0 == "--full" || $0 == "--force" }) else { return Base.fail(usage, 2) }
 		guard let store = open() else { return Base.fail("index: cannot open \(database)", 1) }
 		let roots = store.rows("SELECT root FROM projects ORDER BY root").map { $0.text(0) }
 		var done = 0
@@ -16,7 +16,7 @@ extension Index {
 				Base.say("\(name): \(root) is gone, skipped")
 				continue
 			}
-			guard Consent.allows(root, "index") else {
+			guard args.contains("--force") || Consent.allows(root, "index") else {
 				Base.say("\(name): the index is off, skipped")
 				continue
 			}

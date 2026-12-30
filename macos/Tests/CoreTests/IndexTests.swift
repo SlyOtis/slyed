@@ -290,6 +290,25 @@ func names(_ parsed: Parsed, _ kind: String) -> [String] {
 	#expect(Index.open(path) === first)
 }
 
+private final class Anchor {}
+
+@Test func forceIndexesAProjectThatIsOff() throws {
+	let x = Served()
+	defer { try? FileManager.default.removeItem(atPath: x.root) }
+	try #require(x.prepare("{}"))
+	Base.write(x.app + "/lib.swift", "func fetchRows() -> Int {\n\treturn 1\n}\n")
+	try #require(x.must(["project", "off"]) != nil)
+	let built = (Bundle(for: Anchor.self).bundlePath as NSString).deletingLastPathComponent + "/slyed"
+	let refused = Base.run("/bin/sh", ["-c", "exec \"$0\" \"$@\" 2>&1", built, "index"], dir: x.app, env: x.env)
+	#expect(refused.code == 3 && refused.out.contains("the index is off"), "\(refused)")
+	#expect(x.slybar(["index", "find", "fetchRows"]).code != 0)
+	let forced = x.slybar(["index", "--force"])
+	#expect(forced.code == 0 && !forced.out.contains("index: 0 files"), "\(forced)")
+	#expect(x.slybar(["index", "find", "fetchRows"]).out.contains("lib.swift"))
+	let full = x.slybar(["index", "--force", "--full"])
+	#expect(full.code == 0 && !full.out.contains("(0 added"), "\(full)")
+}
+
 @Test func indexRunsFindsAndRefreshes() throws {
 	let fm = FileManager.default
 	let root = NSTemporaryDirectory() + "slycbar-index-\(getpid())-\(UInt32.random(in: 0..<100000))"
@@ -652,6 +671,335 @@ func names(_ parsed: Parsed, _ kind: String) -> [String] {
 	#expect(names(go, "variable") == ["V", "A", "B"] && names(go, "const") == ["C"])
 	let rust = parse("src/lib.rs", "static mut COUNT: u32 = 0;\nstatic NAME: &str = \"x\";\nconst MAX: u32 = 1;\n")
 	#expect(names(rust, "variable") == ["COUNT"] && names(rust, "const") == ["NAME", "MAX"])
+}
+
+@Test func classMembersOfTypescriptAndJavascript() {
+	let ts = parse("web/src/box.ts", """
+	export abstract class Box<T> {
+		static #count = 0
+		size: number = 1
+		constructor(private a: T) {}
+		get area(): number { return 1 }
+		static async make() {}
+		#secret() {}
+		*walk() {}
+		async *pull() {}
+		async delete(id: string) {
+			delete this.size
+		}
+	}
+	export const Anon = class {
+		run() {}
+	}
+	// class Ghost { no() {} }
+	const text = "class Fake {"
+	""")
+	#expect(names(ts, "type") == ["Box", "Anon"])
+	#expect(names(ts, "method") == ["Box.area", "Box.make", "Box.secret", "Box.walk", "Box.pull", "Box.delete", "Anon.run"])
+	#expect(names(ts, "const") == ["Box.count", "Box.size", "text"])
+	#expect(names(ts, "function").isEmpty)
+	#expect(ts.symbols.first { $0.name == "secret" }?.exported == false)
+	let js = parse("web/a.js", "export default class Repo {\n\tfind(id) {}\n}\n")
+	#expect(names(js, "type") == ["Repo"] && names(js, "method") == ["Repo.find"])
+}
+
+@Test func shellVariablesAssignedAtTopLevel() {
+	let shell = parse("scripts/a.sh", """
+	#!/bin/bash
+	# GHOST=1
+	ROOT="$(cd "$(dirname "$0")" && pwd)"
+	export PATH="$ROOT/bin:$PATH"
+	readonly LIMIT=3
+	declare -a items=(one two)
+	count=0; total=1
+	IFS= read -r line
+	LANG=C sort "$ROOT"
+	echo "FAKE=1"
+	echo "
+	QUOTED=1
+	"
+	cat <<EOF
+	HERE=2
+	EOF
+	docker run \\
+		KEY=value
+	if true; then
+		mode=fast
+	fi
+	count=2
+	build() {
+		local inner=1
+		inside=2
+	}
+	""")
+	#expect(names(shell, "variable") == ["ROOT", "PATH", "items", "count", "total", "mode"])
+	#expect(names(shell, "const") == ["LIMIT"])
+	#expect(names(shell, "function") == ["build"])
+	#expect(shell.symbols.filter(\.exported).map(\.name) == ["PATH", "build"])
+}
+
+@Test func kotlinDeclarationsAndImports() {
+	let kotlin = parse("app/src/main/java/no/x/Clock.kt", """
+	@file:JvmName("Clock")
+	package no.x
+
+	import android.os.Bundle
+	import no.x.data.Store as Db
+	import no.x.ui.*
+
+	// fun ghost() {}
+	/* class Hidden /* val nested = 1 */ class Still */
+	const val LIMIT = 3
+	val zone = "fun fake() { val x = 1 }"
+	var ticks = 0
+	private val help = \"\"\"
+		class Raw
+	\"\"\"
+	private val id = Regex(\"\"\"id="([^"]+)\"\"\"\")
+	typealias Stamp = Long
+
+	data class Entry(val id: Int, var note: String = "")
+
+	class Clock(
+		private val db: Db,
+		name: String = "val no",
+		val onTick: () -> Unit = {},
+	) : Base(), Ticking {
+		var running = false
+		private val lock = Any()
+
+		constructor(db: Db) : this(db, "x") {
+			val unseen = 1
+		}
+
+		fun start(
+			at: Stamp,
+			loud: Boolean = false
+		) {
+			val local = at
+			fun inner() {}
+		}
+
+		override suspend fun <T> load(key: T): T = key
+
+		companion object {
+			const val TAG = "Clock"
+			fun create(): Clock = TODO()
+		}
+	}
+
+	interface Ticking {
+		fun tick()
+	}
+
+	object Registry {
+		val all = mutableListOf<Clock>()
+	}
+
+	enum class Mode(val code: Int) {
+		ON(1),
+		OFF(0);
+
+		fun flip() = this
+	}
+
+	enum class Side { LEFT, RIGHT }
+
+	sealed interface State
+
+	fun String.shout(): String = uppercase()
+
+	@Composable
+	fun Screen() {
+		val shown = 1
+	}
+	""")
+	#expect(kotlin.language == "kotlin")
+	#expect(names(kotlin, "type") == ["Stamp", "Entry", "Clock", "Ticking", "Registry", "Mode", "Side", "State"])
+	#expect(names(kotlin, "function") == ["Screen"])
+	#expect(names(kotlin, "method") == ["Clock.start", "Clock.load", "Clock.create", "Ticking.tick", "Mode.flip", "String.shout"])
+	#expect(names(kotlin, "variable") == ["ticks", "Entry.note", "Clock.running"])
+	#expect(names(kotlin, "const") == ["LIMIT", "zone", "help", "id", "Entry.id", "Clock.db", "Clock.onTick", "Clock.lock", "Clock.TAG", "Registry.all", "Mode.code", "Mode.ON", "Mode.OFF", "Side.LEFT", "Side.RIGHT"])
+	#expect(kotlin.imports.map(\.raw) == ["android.os.Bundle", "no.x.data.Store", "no.x.ui.*"])
+	#expect(kotlin.symbols.first { $0.name == "start" }.map { $0.end - $0.line } == 6)
+	#expect(kotlin.symbols.first { $0.name == "help" }?.exported == false)
+}
+
+@Test func javaDeclarationsAndImports() {
+	let java = parse("src/main/java/com/app/Repo.java", """
+	package com.app;
+
+	import java.util.List;
+	import static com.app.util.Text.trim;
+	import com.app.data.*;
+
+	// class Ghost {}
+	/* int fake = 1; */
+	public final class Repo extends Base
+			implements Store, Closeable {
+		public static final int LIMIT = 10;
+		private final Map<String, List<Integer>> cache = new HashMap<>();
+		private int hits, misses;
+		String text = "void fake() {}";
+		String block = \"\"\"
+			class Raw {}
+			\"\"\";
+
+		static {
+			int unseen = 0;
+		}
+
+		public Repo(Db db) {
+			this.db = db;
+		}
+
+		@Override
+		public List<String> find(String id) throws IOException {
+			int local = 1;
+			return run(new Runnable() {
+				public void run() {}
+			});
+		}
+
+		public static <T> T first(List<T> all,
+				int at)
+		{
+			return all.get(at);
+		}
+
+		abstract void close();
+
+		record Point(int x, int y) {}
+
+		interface Visitor {
+			void visit(Point p);
+		}
+
+		enum Color {
+			RED, GREEN;
+
+			boolean warm() { return this == RED; }
+		}
+	}
+
+	@interface Marker {}
+	""")
+	#expect(java.language == "java")
+	#expect(names(java, "type") == ["Repo", "Repo.Point", "Repo.Visitor", "Repo.Color", "Marker"])
+	#expect(names(java, "method") == ["Repo.find", "Repo.first", "Repo.close", "Visitor.visit", "Color.warm"])
+	#expect(names(java, "function").isEmpty)
+	#expect(names(java, "const") == ["Repo.LIMIT", "Repo.cache", "Color.RED", "Color.GREEN"])
+	#expect(names(java, "variable") == ["Repo.hits", "Repo.misses", "Repo.text", "Repo.block"])
+	#expect(java.imports.map(\.raw) == ["java.util.List", "com.app.util.Text.trim", "com.app.data.*"])
+}
+
+@Test func pythonDeclarationsAndImports() {
+	let python = parse("tools/app.py", """
+	#!/usr/bin/env python3
+	\"\"\"
+	def ghost():
+	    pass
+	\"\"\"
+	import os, sys as system
+	from . import helpers
+	from .store import Db as Base, Row
+	from pkg.deep import (
+	    one,
+	    two,
+	)
+
+	# def commented(): pass
+	LIMIT = 10
+	RATE: Final[float] = 1.5
+	name = "class Fake: x = 1"
+	first, second = 1, 2
+	name = "again"
+	Vector: TypeAlias = list
+	square = lambda x: x * x
+	options = dict(
+	    verbose=True,
+	)
+	if os.getenv("DEBUG"):
+	    debug = True
+	counter += 1
+	assert name == "x"
+
+	@decorator
+	class Repo(Base):
+	    table = "repos"
+	    size: int = 0
+
+	    def __init__(self, db):
+	        self.db = db
+	        local = 1
+
+	    @property
+	    def total(self) -> int:
+	        def helper():
+	            pass
+	        return 1
+
+	    async def fetch(
+	        self,
+	        key=None,
+	    ):
+	        return key
+
+	    class Meta:
+	        ordering = 1
+
+	def main():
+	    value = 2
+	    note = \"\"\"
+	def fake():
+	\"\"\"
+	    return value
+
+	async def serve(): return 1
+	""")
+	#expect(python.language == "python")
+	#expect(names(python, "function") == ["square", "main", "serve"])
+	#expect(names(python, "method") == ["Repo.__init__", "Repo.total", "Repo.fetch"])
+	#expect(names(python, "type") == ["Vector", "Repo", "Repo.Meta"])
+	#expect(names(python, "const") == ["LIMIT", "RATE"])
+	#expect(names(python, "variable") == ["name", "first", "second", "options", "debug", "Repo.table", "Repo.size", "Meta.ordering"])
+	#expect(python.imports.map(\.raw) == ["os", "sys", ".helpers", ".store.Db", ".store.Row", "pkg.deep.one", "pkg.deep.two"])
+	#expect(python.refs.map(\.name) == ["DEBUG"])
+	#expect(python.symbols.first { $0.name == "fetch" }.map { $0.end - $0.line } == 4)
+	#expect(python.symbols.first { $0.name == "main" }.map { $0.end - $0.line } == 5)
+}
+
+@Test func indexResolvesKotlinPythonAndShellVariables() throws {
+	let fm = FileManager.default
+	let root = NSTemporaryDirectory() + "slycbar-languages-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? fm.removeItem(atPath: root) }
+	func put(_ path: String, _ text: String) {
+		try? fm.createDirectory(atPath: (root + "/" + path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+		fm.createFile(atPath: root + "/" + path, contents: Data(text.utf8))
+	}
+	put("app/src/main/java/no/x/Clock.kt", "package no.x\n\nimport no.x.data.Store\nimport no.x.data.openStore\n\nfun launchClock() {\n\tStore().save()\n\topenStore()\n}\n")
+	put("app/src/main/java/no/x/data/Store.kt", "package no.x.data\n\nclass Store {\n\tfun save() {}\n}\n\nfun openStore() = Store()\n")
+	put("app/src/test/java/no/x/ClockTest.kt", "package no.x\n\nfun checks() {\n\tlaunchClock()\n}\n")
+	put("tools/pkg/util.py", "def load_rows():\n    pass\n")
+	put("tools/run.py", "from pkg.util import load_rows\n\ndef main():\n    load_rows()\n")
+	put("other/loose.py", "def walk():\n    load_rows()\n")
+	put("scripts/env.sh", "BASE=/tmp\n")
+	put("scripts/use.sh", "source ./env.sh\ncd \"$BASE\"\n")
+
+	Index.database = NSTemporaryDirectory() + "slycbar-tests-\(getpid())/slycbar.db"
+	_ = try #require(Index.refresh(root, full: true))
+	let store = try #require(Index.open())
+	let project = try #require(Index.project(store, root))
+	func target(_ path: String, _ name: String) -> Set<String> {
+		Set(store.rows("SELECT coalesce(t.path, '-') FROM refs r JOIN files f ON f.id = r.file_id LEFT JOIN symbols s ON s.id = r.symbol_id LEFT JOIN files t ON t.id = s.file_id WHERE f.project_id = ? AND f.path = ? AND r.name = ?", [project, path, name]).map { $0.text(0) })
+	}
+	let clock = "app/src/main/java/no/x/Clock.kt"
+	#expect(target(clock, "save") == ["app/src/main/java/no/x/data/Store.kt"])
+	#expect(target(clock, "openStore") == ["app/src/main/java/no/x/data/Store.kt"])
+	#expect(target("app/src/test/java/no/x/ClockTest.kt", "launchClock") == [clock])
+	#expect(target("tools/run.py", "load_rows") == ["tools/pkg/util.py"])
+	#expect(target("other/loose.py", "load_rows") == ["-"])
+	#expect(target("scripts/use.sh", "BASE") == ["scripts/env.sh"])
 }
 
 @Test func packagesAndProductsOfManifests() {

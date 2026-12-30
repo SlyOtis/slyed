@@ -4177,11 +4177,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 
 	@objc func reindexFull(_ sender: Any?) {
 		guard !model.base.isEmpty else { return }
-		model.reindex(model.base, ["index", "--full"])
+		model.reindex(model.base, ["index", "--full", "--force"])
 	}
 
 	@objc func reindexAll(_ sender: Any?) {
-		model.reindex("*", ["index", "all"])
+		model.reindex("*", ["index", "all", "--force"])
 	}
 
 	func renew(_ path: String) {

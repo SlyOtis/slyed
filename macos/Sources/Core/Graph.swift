@@ -3,11 +3,12 @@ import Kit
 import Store
 
 enum Graph {
-	static let usage = "usage: slyed graph find <terms|/regexp/> [--file path] [--symbol name] [--task id] [--top n] [--store repo|global|--all]|box <file|dir|symbol>|repo|work [--top n]|project|external|all|plan new <title> [--task id]|plan node <plan> <name> [--kind k] [--note text] [--file path|--symbol name|--dependency name|--task id] [--state planned|built]|plan edge <plan> <from name> <to name> [--rel label]|plan drop <plan>|plan list|plan <id>|path <a> <b> [--depth n]|explain <node>|affected <node> [--depth n] [--limit n]; a node is a file path, a symbol name, task:<id>, a commit sha prefix or kind:id; every graph command takes [--json|--d2|--mermaid] [--out path] [--render] [--limit n] [--depth n]; --render needs --d2 and --out and runs d2; json in a pipe"
+	static let usage = "usage: slyed graph find <terms|/regexp/> [--file path] [--symbol name] [--task id] [--top n] [--store repo|global|--all]|box <file|dir|symbol> [--all] [--file path] [--form form,form]|repo [--all] [--file path] [--form form,form]|work [--top n]|project|external|all|plan new <title> [--task id]|plan node <plan> <name> [--kind k] [--note text] [--file path|--symbol name|--dependency name|--task id] [--state planned|built]|plan edge <plan> <from name> <to name> [--rel label]|plan drop <plan>|plan list|plan <id>|path <a> <b> [--depth n]|explain <node>|affected <node> [--depth n] [--limit n]; a node is a file path, a symbol name, task:<id>, a commit sha prefix or kind:id; every graph command takes [--json|--d2|--mermaid] [--out path] [--render] [--limit n] [--depth n]; --render needs --d2 and --out and runs d2; json in a pipe"
 	static let clouds = ["dependency", "external"]
 	static let cylinders = ["store", "database", "table"]
 	static let order = ["project", "plan", "dir", "file", "symbol", "dependency", "external", "task", "record"]
 	static let calling = ["function", "method", "sql_function"]
+	static let forms = Index.named.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
 
 	struct Node {
 		var id: String
@@ -165,6 +166,12 @@ enum Graph {
 			edge(from, to, Graph.calling.contains(form) ? "calls" : "uses", weight)
 		}
 
+		mutating func narrow(_ path: String, _ forms: Set<String>) {
+			retain(Set(nodes.filter { node in
+				node.id == root || (path.isEmpty || node.path == path || node.path.hasPrefix(path + "/")) && (forms.isEmpty || node.kind != "symbol" || forms.contains(node.form))
+			}.map(\.id)))
+		}
+
 		mutating func limit(_ count: Int) {
 			guard nodes.count > count else { return }
 			var degree: [String: Int] = [:]
@@ -283,6 +290,28 @@ enum Graph {
 		for row in store.rows("SELECT caller_id, symbol_id, count(*) FROM refs WHERE caller_id IN (\(list)) AND symbol_id IN (\(list)) GROUP BY caller_id, symbol_id") {
 			model.use("symbol:\(row.int(0))", "symbol:\(row.int(1))", row.int(2))
 		}
+	}
+
+	static func wire(_ store: Store, _ project: Int, _ model: inout Model) {
+		for row in store.rows("SELECT r.caller_id, r.symbol_id, count(*) FROM refs r JOIN symbols c ON c.id = r.caller_id JOIN files f ON f.id = c.file_id WHERE f.project_id = ? AND r.symbol_id IS NOT NULL GROUP BY r.caller_id, r.symbol_id ORDER BY r.caller_id, r.symbol_id", [project]) {
+			let from = "symbol:\(row.int(0))", to = "symbol:\(row.int(1))"
+			if model.has(from), model.has(to) { model.use(from, to, row.int(2)) }
+		}
+	}
+
+	static func every(_ store: Store, _ project: Int, _ model: inout Model, _ dir: String) {
+		let inside = "(?2 = '.' OR f.dir = ?2 OR f.dir LIKE ?2 || '/%')"
+		for row in store.rows("SELECT f.path FROM files f WHERE f.project_id = ?1 AND \(inside) AND f.language != 'directory' ORDER BY f.path", [project, dir]) {
+			model.file(row.text(0))
+		}
+		for row in store.rows("SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ?1 AND \(inside) AND f.language != 'directory' AND s.kind IN (\(Index.named)) ORDER BY f.path, s.line", [project, dir]) {
+			model.symbol(row)
+		}
+		for row in store.rows("SELECT a.path, b.path, l.refs, l.imports FROM file_links l JOIN files a ON a.id = l.from_id JOIN files b ON b.id = l.to_id WHERE l.project_id = ? ORDER BY a.path, b.path", [project]) {
+			let from = "file:" + row.text(0), to = "file:" + row.text(1)
+			if model.has(from), model.has(to) { tie(&model, from, to, row.int(2), row.int(3)) }
+		}
+		wire(store, project, &model)
 	}
 
 	static func locate(_ store: Store, _ project: Int, _ kind: String, _ target: String) -> (path: String, line: Int?) {
@@ -485,12 +514,15 @@ enum Graph {
 		return model
 	}
 
-	static func fileBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ file: Row) -> Model {
+	static func fileBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ file: Row, all: Bool = false) -> Model {
 		let path = file.text(1)
 		var model = Model(path, store, project)
 		let center = model.file(path)
 		model.root = center
-		for row in store.rows("SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id JOIN symbol_uses u ON u.symbol_id = s.id WHERE u.project_id = ? AND s.file_id = ? AND s.kind IN (\(Index.named)) AND (s.kind NOT IN ('const','variable') OR u.outside > 0) ORDER BY s.kind IN ('const','variable'), u.refs + u.calls DESC, s.line LIMIT 12", [project, file.int(0)]) {
+		let picked = all
+			? "SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.file_id = ? AND s.kind IN (\(Index.named)) ORDER BY s.line"
+			: "SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id JOIN symbol_uses u ON u.symbol_id = s.id WHERE u.project_id = ? AND s.file_id = ? AND s.kind IN (\(Index.named)) AND (s.kind NOT IN ('const','variable') OR u.outside > 0) ORDER BY s.kind IN ('const','variable'), u.refs + u.calls DESC, s.line LIMIT 12"
+		for row in store.rows(picked, [project, file.int(0)]) {
 			model.symbol(row)
 			reach(store, project, &model, row.int(0), 4)
 		}
@@ -525,7 +557,7 @@ enum Graph {
 		return model
 	}
 
-	static func dirBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ dir: String) -> Model {
+	static func dirBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ dir: String, all: Bool = false) -> Model {
 		var model = Model(dir, store, project)
 		let center = model.dir(dir)
 		model.root = center
@@ -557,6 +589,7 @@ enum Graph {
 			model.edge(other, center, "imports", row.int(1))
 		}
 		outside(store, project, &model, per: "all", center: center, within: " AND \(within("f"))", args: [dir], loose: true)
+		if all { every(store, project, &model, dir) }
 		for row in store.rows("SELECT c.task_id, count(DISTINCT c.commit_sha) FROM task_changes c WHERE c.project_id = ?1 AND c.path LIKE ?2 || '/%' GROUP BY c.task_id ORDER BY max(c.at) DESC LIMIT 10", [project, dir]) {
 			let from = Graph.task(store, project, &model, row.int(0))
 			model.edge(from, center, "changed", row.int(1))
@@ -565,11 +598,11 @@ enum Graph {
 		return model
 	}
 
-	static func symbolBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ given: String) -> Model? {
+	static func symbolBox(_ store: Store, _ project: Int, _ banks: [Memory.Bank], _ given: String, all: Bool = false) -> Model? {
 		let parts = given.replacingOccurrences(of: "::", with: ".").components(separatedBy: ".")
 		let name = parts.last ?? given
 		let container = parts.count > 1 ? parts[parts.count - 2] : nil
-		let defs = store.rows("SELECT \(columns()), s.file_id FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.name = ? AND s.kind IN (\(Index.named)) AND (CAST(? AS text) IS NULL OR s.container = ? OR f.path LIKE '%' || ? || '%') ORDER BY f.path, s.line LIMIT 4", [project, name, container, container, container])
+		let defs = store.rows("SELECT \(columns()), s.file_id FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.name = ? AND s.kind IN (\(Index.named)) AND (CAST(? AS text) IS NULL OR s.container = ? OR f.path LIKE '%' || ? || '%') ORDER BY f.path, s.line LIMIT ?", [project, name, container, container, container, all ? GraphQuery.widest : 4])
 		guard !defs.isEmpty else {
 			_ = Base.fail("graph: \(given) is no file, folder or symbol in the index")
 			return nil
@@ -582,8 +615,8 @@ enum Graph {
 				first = center
 				model.root = center
 			}
-			reach(store, project, &model, def.int(0), 10)
-			for row in store.rows("SELECT f.path, count(*) FROM refs r JOIN files f ON f.id = r.file_id WHERE f.project_id = ? AND r.symbol_id = ? AND r.caller_id IS NULL GROUP BY f.path ORDER BY count(*) DESC LIMIT 6", [project, def.int(0)]) {
+			reach(store, project, &model, def.int(0), all ? GraphQuery.widest : 10)
+			for row in store.rows("SELECT f.path, count(*) FROM refs r JOIN files f ON f.id = r.file_id WHERE f.project_id = ? AND r.symbol_id = ? AND r.caller_id IS NULL GROUP BY f.path ORDER BY count(*) DESC LIMIT ?", [project, def.int(0), all ? GraphQuery.widest : 6]) {
 				let from = model.file(row.text(0))
 				model.edge(from, center, "calls", row.int(1))
 			}
@@ -598,22 +631,22 @@ enum Graph {
 		return model
 	}
 
-	static func box(_ store: Store, _ project: Int, _ root: String, _ here: String, _ given: String) -> Model? {
+	static func box(_ store: Store, _ project: Int, _ root: String, _ here: String, _ given: String, all: Bool = false) -> Model? {
 		let banks = Memory.scope(store, [:], here)
 		let absolute = given.hasPrefix("/") ? given : here + "/" + given
 		let local = Resolver.normal(absolute.hasPrefix(root + "/") ? String(absolute.dropFirst(root.count + 1)) : given) ?? given
 		for path in [local, given] {
 			if let file = store.rows("SELECT id, path FROM files WHERE project_id = ? AND path = ?", [project, path]).first {
-				return fileBox(store, project, banks, file)
+				return fileBox(store, project, banks, file, all: all)
 			}
 			if !store.rows("SELECT 1 FROM dir_uses WHERE project_id = ? AND dir = ?", [project, path]).isEmpty {
-				return dirBox(store, project, banks, path)
+				return dirBox(store, project, banks, path, all: all)
 			}
 		}
-		return symbolBox(store, project, banks, given)
+		return symbolBox(store, project, banks, given, all: all)
 	}
 
-	static func repo(_ store: Store, _ project: Int, _ root: String, _ limit: Int) -> Model {
+	static func repo(_ store: Store, _ project: Int, _ root: String, _ limit: Int, all: Bool = false) -> Model {
 		var model = Model((root as NSString).lastPathComponent, store, project)
 		var known: Set<String> = []
 		model.top()
@@ -629,13 +662,17 @@ enum Graph {
 			let from = model.dir(row.text(0)), to = model.dir(row.text(1))
 			model.edge(from, to, "imports", row.int(2))
 		}
-		for row in store.rows("SELECT f.path FROM files f JOIN file_uses u ON u.file_id = f.id WHERE f.project_id = ? ORDER BY u.used_by + u.importers DESC, f.path LIMIT ?", [project, limit]) {
-			model.file(row.text(0))
+		if all {
+			every(store, project, &model, ".")
+		} else {
+			for row in store.rows("SELECT f.path FROM files f JOIN file_uses u ON u.file_id = f.id WHERE f.project_id = ? ORDER BY u.used_by + u.importers DESC, f.path LIMIT ?", [project, limit]) {
+				model.file(row.text(0))
+			}
+			for row in store.rows("SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id JOIN symbol_uses u ON u.symbol_id = s.id WHERE u.project_id = ? AND s.kind IN (\(Index.named)) AND (s.kind NOT IN ('const','variable') OR u.outside > 0) ORDER BY s.kind IN ('const','variable'), u.refs + u.calls DESC, f.path, s.line LIMIT ?", [project, limit]) {
+				model.symbol(row)
+			}
+			relate(store, &model)
 		}
-		for row in store.rows("SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id JOIN symbol_uses u ON u.symbol_id = s.id WHERE u.project_id = ? AND s.kind IN (\(Index.named)) AND (s.kind NOT IN ('const','variable') OR u.outside > 0) ORDER BY s.kind IN ('const','variable'), u.refs + u.calls DESC, f.path, s.line LIMIT ?", [project, limit]) {
-			model.symbol(row)
-		}
-		relate(store, &model)
 		outside(store, project, &model, per: "dir", loose: false)
 		return model
 	}
@@ -1157,6 +1194,9 @@ enum Graph {
 			guard d2Binary() != nil else { return Base.fail("graph: d2 is not installed; brew install d2") }
 		}
 		let rest = Array(words.dropFirst())
+		let forms = Set((named["form"] ?? "").split(separator: ",").map(String.init))
+		if named["form"] != nil, forms.isEmpty || !forms.isSubset(of: Graph.forms) { return Base.fail(usage, 2) }
+		if let file = named["file"], file.isEmpty { return Base.fail(usage, 2) }
 		guard let store = Index.open() else { return Base.fail("graph: no store at \(Index.database)") }
 		if command == "all" {
 			return emit(all(store), named, given)
@@ -1168,16 +1208,25 @@ enum Graph {
 		if GraphQuery.commands.contains(command) {
 			return GraphQuery.run(store, project, root, command, rest, named, given)
 		}
+		let all = ["all", "file", "form"].contains { named[$0] != nil }
+		let file = named["file"].map { Base.absolute($0) == root ? "" : Resolver.normal(relative($0, root)) ?? $0 } ?? ""
+		func answer(_ drawn: Model) -> Int32 {
+			var model = drawn
+			guard all else { return emit(model, named, given) }
+			model.narrow(file, forms)
+			guard file.isEmpty || model.nodes.contains(where: { $0.path == file || $0.path.hasPrefix(file + "/") }) else { return Base.fail("graph: nothing drawn under \(file)") }
+			return emit(model, named, given)
+		}
 		switch command {
 		case "find":
 			guard let model = find(store, project, root, here, rest, named) else { return 1 }
 			return emit(model, named, given)
 		case "box":
 			guard let target = rest.first, rest.count == 1 else { return Base.fail(usage, 2) }
-			guard let model = box(store, project, root, here, target) else { return 1 }
-			return emit(model, named, given)
+			guard let model = box(store, project, root, here, target, all: all) else { return 1 }
+			return answer(model)
 		case "repo":
-			return emit(repo(store, project, root, Int(named["limit"] ?? "") ?? 200), named, given)
+			return answer(repo(store, project, root, Int(named["limit"] ?? "") ?? 200, all: all))
 		case "work":
 			return emit(work(store, project, root, Int(named["top"] ?? "") ?? 6), named, given)
 		case "project":

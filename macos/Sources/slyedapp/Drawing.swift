@@ -15,6 +15,10 @@ struct Drawing: View {
 		let path: String
 		let line: Int?
 		let state: String
+
+		var look: String {
+			Drawing.look(kind, form)
+		}
 	}
 
 	struct Tier {
@@ -31,6 +35,351 @@ struct Drawing: View {
 		var far: CGFloat = 0
 		var aim = SCNVector3(0, 0, 0)
 		var zoomed = 1.0
+		var fit: CGFloat = 1
+		var size = CGSize.zero
+		var key = ""
+	}
+
+	final class Nest {
+		static let steps: [CGFloat] = [0.2, 0.45, 0.9]
+		static let closest: CGFloat = 4
+		static let most = 900
+		static let card = CGSize(width: 150, height: 24)
+		var nodes: [Node] = []
+		var at: [String: Int] = [:]
+		var near: [String: [Tie]] = [:]
+		var kids: [[Int]] = []
+		var tops: [Int] = []
+		var ranks: [Int] = []
+		var heads: [CGFloat] = []
+		var frames: [CGRect] = []
+		var size = CGSize(width: 1, height: 1)
+
+		init() {}
+
+		init(_ nodes: [Node], _ ties: [Tie], _ parents: [String: String] = [:]) {
+			self.nodes = nodes
+			at = Dictionary(nodes.enumerated().map { ($0.element.id, $0.offset) }) { first, _ in first }
+			for tie in ties where tie.rel != "contains" {
+				near[tie.from, default: []].append(tie)
+				near[tie.to, default: []].append(tie)
+			}
+			kids = Array(repeating: [], count: nodes.count)
+			ranks = nodes.map(Nest.rank)
+			heads = Array(repeating: 0, count: nodes.count)
+			frames = Array(repeating: .zero, count: nodes.count)
+			for (n, node) in nodes.enumerated() {
+				var held = node.parent
+				while !held.isEmpty, at[held] == nil {
+					held = parents[held] ?? ""
+				}
+				if let up = at[held], up != n {
+					kids[up].append(n)
+				} else {
+					tops.append(n)
+				}
+			}
+			tops.forEach(measure)
+			let (places, all) = pack(tops)
+			for (n, place) in zip(tops, places) {
+				settle(n, place)
+			}
+			size = CGSize(width: max(all.width, 1), height: max(all.height, 1))
+		}
+
+		static func rank(_ node: Node) -> Int {
+			switch node.kind {
+			case "project", "package", "dir", "plan": return 0
+			case "symbol": return ["const", "variable"].contains(node.form) ? 3 : 2
+			default: return 1
+			}
+		}
+
+		static func level(_ scale: CGFloat) -> Int {
+			steps.filter { scale >= $0 }.count
+		}
+
+		func pack(_ list: [Int]) -> ([CGPoint], CGSize) {
+			let gap: CGFloat = 8
+			let area = list.reduce(CGFloat(0)) { $0 + (frames[$1].width + gap) * (frames[$1].height + gap) }
+			let widest = list.map { frames[$0].width }.max() ?? 0
+			let order = list.indices.sorted { a, b in
+				let (x, y) = (list[a], list[b])
+				if ranks[x] != ranks[y] { return ranks[x] < ranks[y] }
+				if frames[x].height != frames[y].height { return frames[x].height > frames[y].height }
+				return nodes[x].label < nodes[y].label
+			}
+			func shelve(_ target: CGFloat) -> ([CGPoint], CGSize) {
+				var places = Array(repeating: CGPoint.zero, count: list.count)
+				var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0
+				for n in order {
+					let box = frames[list[n]].size
+					if x > 0, x + box.width > target {
+						y += row + gap
+						x = 0
+						row = 0
+					}
+					places[n] = CGPoint(x: x, y: y)
+					wide = max(wide, x + box.width)
+					x += box.width + gap
+					row = max(row, box.height)
+				}
+				return (places, CGSize(width: wide, height: y + row))
+			}
+			func spread(_ size: CGSize) -> CGFloat {
+				max(size.width / 1.6, size.height)
+			}
+			return [1.2, 1.5, 1.9, 2.4, 3].map { shelve(max(widest, sqrt(area * $0))) }.min { spread($0.1) < spread($1.1) } ?? ([], .zero)
+		}
+
+		func measure(_ n: Int) {
+			let held = kids[n]
+			guard !held.isEmpty else {
+				frames[n].size = ranks[n] >= 2 ? Nest.card : CGSize(width: Nest.card.width, height: 40)
+				return
+			}
+			held.forEach(measure)
+			var places: [CGPoint] = []
+			var content = CGSize.zero
+			if held.allSatisfy({ ranks[$0] >= 2 && kids[$0].isEmpty }) {
+				kids[n] = held.sorted { (ranks[$0], nodes[$0].line ?? 0, nodes[$0].label) < (ranks[$1], nodes[$1].line ?? 0, nodes[$1].label) }
+				let across = max(1, Int((Double(held.count) * Double(Nest.card.height / Nest.card.width) * 1.6).squareRoot().rounded()))
+				let pitch = CGSize(width: Nest.card.width + 4, height: Nest.card.height + 4)
+				places = held.indices.map { CGPoint(x: CGFloat($0 % across) * pitch.width, y: CGFloat($0 / across) * pitch.height) }
+				content = CGSize(width: CGFloat(min(across, held.count)) * pitch.width - 4, height: CGFloat((held.count + across - 1) / across) * pitch.height - 4)
+			} else {
+				(places, content) = pack(held)
+			}
+			heads[n] = ranks[n] == 0 ? max(48, min(260, content.height * 0.05)) : 26
+			for (kid, place) in zip(kids[n], places) {
+				frames[kid].origin = CGPoint(x: place.x + 6, y: place.y + heads[n])
+			}
+			frames[n].size = CGSize(width: max(content.width + 12, Nest.card.width), height: heads[n] + content.height + 6)
+		}
+
+		func settle(_ n: Int, _ origin: CGPoint) {
+			frames[n].origin = origin
+			for kid in kids[n] {
+				settle(kid, CGPoint(x: origin.x + frames[kid].minX, y: origin.y + frames[kid].minY))
+			}
+		}
+
+		func walk(_ view: CGRect, _ scale: CGFloat, _ visit: (Int, Bool) -> Void) {
+			let level = Nest.level(scale)
+			func step(_ n: Int) {
+				let box = frames[n]
+				guard box.intersects(view), box.width * scale >= 3 else { return }
+				let open = box.width * scale >= 28 && kids[n].contains { ranks[$0] <= level }
+				visit(n, open)
+				guard open else { return }
+				for kid in kids[n] where ranks[kid] <= level {
+					step(kid)
+				}
+			}
+			for n in tops where ranks[n] <= level {
+				step(n)
+			}
+		}
+
+		func hit(_ point: CGPoint, _ scale: CGFloat) -> Node? {
+			var found: Node?
+			walk(CGRect(x: point.x, y: point.y, width: 0.01, height: 0.01), scale) { n, _ in
+				if frames[n].contains(point) {
+					found = nodes[n]
+				}
+			}
+			return found
+		}
+
+		var unit: CGFloat {
+			40 / max(size.width, size.height)
+		}
+
+		func place(_ n: Int) -> SCNVector3 {
+			let box = frames[n]
+			let x = ranks[n] >= 2 ? box.minX + 6 : box.midX
+			let y = kids[n].isEmpty ? box.midY : box.minY + heads[n] / 2
+			return SCNVector3((x - size.width / 2) * unit, (size.height / 2 - y) * unit, CGFloat(ranks[n]) * 0.02)
+		}
+
+		static func key(_ far: CGFloat, _ aim: SCNVector3) -> String {
+			let level = Orbit.Code.level(far)
+			guard level > 0 else { return "0" }
+			let grid = max(0.3, far * 0.3)
+			return "\(level):\(Int(log2(far) * 2)):\(Int((aim.x / grid).rounded())):\(Int((aim.y / grid).rounded()))"
+		}
+
+		func spread(_ far: CGFloat, _ aim: SCNVector3) -> ([Galaxy.Spot], [(String, String)]) {
+			let level = Orbit.Code.level(far)
+			let reach = far * 0.9
+			var close: [(Int, CGFloat)] = []
+			for n in nodes.indices where ranks[n] <= level {
+				let at = place(n)
+				let x: CGFloat = at.x - aim.x
+				let y: CGFloat = at.y - aim.y
+				let gap = hypot(x, y)
+				if ranks[n] == 0 {
+					close.append((n, gap - 1000))
+				} else if gap < reach {
+					close.append((n, gap))
+				}
+			}
+			let list = close.sorted { $0.1 < $1.1 }.prefix(Nest.most).map(\.0)
+			let font: CGFloat = 0.013 * [36, 12, 5.5, 2.5][level]
+			var boxes: [CGRect] = []
+			var named: Set<Int> = []
+			for n in list.sorted(by: { (ranks[$0], -(near[nodes[$0].id]?.count ?? 0)) < (ranks[$1], -(near[nodes[$1].id]?.count ?? 0)) }) where named.count < 80 {
+				let at = place(n)
+				let box = CGRect(x: at.x + 0.08, y: at.y - font * 0.6, width: font * (0.42 * CGFloat(min(28, nodes[n].label.count)) + 0.25), height: font * 1.2)
+				guard !boxes.contains(where: { $0.intersects(box) }) else { continue }
+				boxes.append(box)
+				named.insert(n)
+			}
+			let small = max(0.008, min(0.05, Nest.card.height * unit * 0.45))
+			let spots = list.map { n in
+				let node = nodes[n]
+				let degree = CGFloat(near[node.id]?.count ?? 0)
+				let size = ranks[n] == 0 ? min(0.3, 0.08 + 0.03 * log2(1 + degree)) : ranks[n] == 1 ? min(0.09, small * 1.6) : small
+				let site = node.path.isEmpty ? "" : node.path + (node.line.map { ":\($0)" } ?? "")
+				let name = node.kind == "dir" || node.kind == "package" ? (node.label as NSString).lastPathComponent : node.label
+				return Galaxy.Spot(id: node.id, kind: node.kind, title: node.label, detail: [site, node.note].filter { !$0.isEmpty }.joined(separator: "\n"), color: Drawing.tint(node.look), size: size, at: place(n), live: false, label: named.contains(n) ? String(name.prefix(28)) : "", target: node.path, font: font)
+			}
+			let shown = Set(list.map { nodes[$0].id })
+			var links: [(String, String)] = []
+			for n in list where links.count < Nest.most {
+				for tie in near[nodes[n].id] ?? [] where tie.from == nodes[n].id && shown.contains(tie.to) {
+					links.append((tie.from, tie.to))
+				}
+			}
+			for n in list where links.count < Nest.most * 2 && shown.contains(nodes[n].parent) {
+				links.append((nodes[n].parent, nodes[n].id))
+			}
+			return (spots, links)
+		}
+	}
+
+	struct Atlas: View, Equatable {
+		let nest: Nest
+		let scale: CGFloat
+		let shift: CGPoint
+		let over: String
+		let root: String
+
+		static func == (a: Atlas, b: Atlas) -> Bool {
+			a.nest === b.nest && a.scale == b.scale && a.shift == b.shift && a.over == b.over && a.root == b.root
+		}
+
+		var body: some View {
+			Canvas { context, size in
+				var drawn: [String: CGRect] = [:]
+				var leaves: [String] = []
+				var tones: [String: Color] = [:]
+				var marks: [String: GraphicsContext.ResolvedImage] = [:]
+				func tone(_ look: String) -> Color {
+					if let held = tones[look] { return held }
+					let made = Color(nsColor: Drawing.tint(look))
+					tones[look] = made
+					return made
+				}
+				nest.walk(CGRect(x: -shift.x / scale, y: -shift.y / scale, width: size.width / scale, height: size.height / scale), scale) { n, open in
+					let node = nest.nodes[n]
+					let frame = nest.frames[n]
+					let box = CGRect(x: frame.minX * scale + shift.x, y: frame.minY * scale + shift.y, width: frame.width * scale, height: frame.height * scale)
+					let look = node.look
+					let tint = tone(look)
+					let held = node.id == over
+					drawn[node.id] = box
+					if !open {
+						leaves.append(node.id)
+					}
+					let shape = Path(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: min(Ink.row, box.height / 4))
+					context.fill(shape, with: .color(tint.opacity(held ? 0.3 : open ? 0.04 : 0.14)))
+					context.stroke(shape, with: .color(node.id == root ? Ink.accent : tint.opacity(held ? 1 : 0.45)), lineWidth: node.id == root ? 2 : 1)
+					let head = open ? nest.heads[n] * scale : box.height
+					guard box.width >= 30, head >= 9 else { return }
+					let font = min(11, max(7.5, head * 0.55))
+					let line = font * 1.35
+					let top = box.minY + max(0, (min(head, 28) - line) / 2)
+					var left = box.minX + 4
+					var right = box.maxX - 4
+					if box.width >= 48, head >= 14 {
+						let mark = marks[look] ?? context.resolve(Image(systemName: Drawing.glyphs[look] ?? "circle"))
+						marks[look] = mark
+						var ink = mark
+						ink.shading = .color(tint)
+						let fit = font / max(mark.size.width, mark.size.height, 1)
+						let drawing = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
+						context.draw(ink, in: CGRect(x: left + (font - drawing.width) / 2, y: top + (line - drawing.height) / 2, width: drawing.width, height: drawing.height))
+						left += font + 4
+					}
+					let links = nest.near[node.id]?.count ?? 0
+					if links > 0, !open, box.width >= 110 {
+						context.draw(Text("\(links)").font(.system(size: font * 0.85, weight: .semibold)).foregroundColor(tint), at: CGPoint(x: right, y: top + line / 2), anchor: .trailing)
+						right -= 26
+					}
+					guard right - left >= 14 else { return }
+					let name = ["dir", "package", "file"].contains(node.kind) ? (node.label as NSString).lastPathComponent : node.label
+					context.draw(Text(name).font(.system(size: font, weight: .semibold)).foregroundColor(Ink.fg), in: CGRect(x: left, y: top, width: right - left, height: line))
+				}
+				func curve(_ path: inout Path, _ a: CGRect, _ b: CGRect) {
+					let from = CGPoint(x: a.midX, y: a.midY), to = CGPoint(x: b.midX, y: b.midY)
+					let bend = max(abs(to.y - from.y) * 0.5, 16)
+					path.move(to: from)
+					path.addCurve(to: to, control1: CGPoint(x: from.x, y: from.y + bend), control2: CGPoint(x: to.x, y: to.y - bend))
+				}
+				func wire(_ path: Path, _ tie: Tie, _ strong: Bool) {
+					let look = tie.rel == "imports" ? "dependency" : nest.at[tie.to].map { nest.nodes[$0].look } ?? "symbol"
+					context.stroke(path, with: .color(tone(look).opacity(strong ? 1 : over.isEmpty ? 0.35 : 0.1)), style: StrokeStyle(lineWidth: strong ? 1.6 : 0.8, dash: [3, 3]))
+				}
+				let ends = Set(leaves)
+				var seen: [Tie] = []
+				for id in leaves where seen.count <= 600 {
+					for tie in nest.near[id] ?? [] where tie.from == id && ends.contains(tie.to) {
+						seen.append(tie)
+					}
+				}
+				if seen.count <= 600 {
+					for (_, held) in Dictionary(grouping: seen, by: { $0.rel == "imports" ? "" : nest.at[$0.to].map { nest.nodes[$0].look } ?? "" }) {
+						var path = Path()
+						for tie in held {
+							if let a = drawn[tie.from], let b = drawn[tie.to] { curve(&path, a, b) }
+						}
+						wire(path, held[0], false)
+					}
+				}
+				for tie in (nest.near[over] ?? []).prefix(300) {
+					var other = tie.from == over ? tie.to : tie.from
+					while drawn[other] == nil, let n = nest.at[other] {
+						other = nest.nodes[n].parent
+					}
+					guard other != over, let here = drawn[over], let there = drawn[other] else { continue }
+					var path = Path()
+					curve(&path, tie.from == over ? here : there, tie.from == over ? there : here)
+					wire(path, tie, true)
+				}
+			}
+		}
+	}
+
+	struct Overview: View, Equatable {
+		let nest: Nest
+
+		static func == (a: Overview, b: Overview) -> Bool {
+			a.nest === b.nest
+		}
+
+		var body: some View {
+			Canvas { context, size in
+				let unit = size.width / nest.size.width
+				var tones: [String: Color] = [:]
+				for (n, frame) in nest.frames.enumerated() where nest.ranks[n] <= 1 {
+					let look = nest.nodes[n].look
+					let tint = tones[look] ?? Color(nsColor: Drawing.tint(look))
+					tones[look] = tint
+					context.fill(Path(CGRect(x: frame.minX * unit, y: frame.minY * unit, width: max(1, frame.width * unit), height: max(1, frame.height * unit))), with: .color(tint.opacity(nest.ranks[n] == 0 ? 0.1 : 0.6)))
+				}
+			}
+		}
 	}
 
 	struct Tie {
@@ -41,7 +390,10 @@ struct Drawing: View {
 	}
 
 	static let cli = NSHomeDirectory() + "/.local/bin/slyed"
+	static let dense = 400
 	static let kinds: [(String, String, Int)] = [("project", "projects", 0xd5b778), ("plan", "plans", 0xf2a66b), ("package", "packages", 0xe8bf6a), ("dir", "dirs", 0xe06c75), ("file", "files", 0x6aab73), ("symbol", "symbols", 0xe5c07b), ("dependency", "dependencies", 0xb48ead), ("external", "externals", 0x2aacb8), ("task", "tasks", 0x56a8f5), ("record", "records", 0xff7eb6), ("question", "questions", 0xe5989b), ("worktree", "worktrees", 0x7aa2f7), ("session", "sessions", 0x57c1c8), ("agent", "agents", 0xbb9af7), ("tool", "tools", 0xa9b1bd), ("command", "commands", 0xc9a26d), ("skill", "skills", 0xf7768e)]
+	static let forms: [(String, String, Int)] = [("function", "functions", 0x78beff), ("method", "methods", 0xc77dbb), ("variable", "variables", 0xef8221), ("const", "constants", 0x9ece6a), ("type", "types", 0x42c3d4)]
+	static let shades: [(String, String, Int)] = kinds.flatMap { $0.0 == "symbol" ? forms + [$0] : [$0] }
 	static let others = [0x57c1c8, 0xc9a26d, 0x7aa2f7, 0xf7768e, 0x9ece6a, 0xbb9af7]
 	static let lift: [String: CGFloat] = ["task": 1.4, "record": -1.4, "plan": 0.8]
 	@ObservedObject var model: Model
@@ -75,6 +427,12 @@ struct Drawing: View {
 	@State private var over = ""
 	@State private var kept = ""
 	@State private var home: (String, SCNVector3, CGFloat)?
+	@State private var nest = Nest()
+	@State private var counted: [String: Int] = [:]
+	@State private var mapped = false
+	@State private var heavy = false
+	@State private var aim: CGPoint?
+	@State private var grip: CGPoint?
 
 	var shown: String {
 		chosen.isEmpty ? scope : chosen
@@ -95,8 +453,12 @@ struct Drawing: View {
 		}
 	}
 
+	static func look(_ kind: String, _ form: String) -> String {
+		kind == "symbol" && forms.contains(where: { $0.0 == form }) ? form : kind
+	}
+
 	static func tint(_ kind: String) -> NSColor {
-		Sheet.tone(kinds.first { $0.0 == kind }?.2 ?? others[kind.utf8.reduce(0) { $0 + Int($1) } % others.count])
+		Sheet.tone(shades.first { $0.0 == kind }?.2 ?? others[kind.utf8.reduce(0) { $0 + Int($1) } % others.count])
 	}
 
 	static func args(_ scope: String) -> [String] {
@@ -170,7 +532,7 @@ struct Drawing: View {
 		let named = Set(nodes.sorted { (degree[$0.id] ?? 0, $1.id) > (degree[$1.id] ?? 0, $0.id) }.prefix(40).map(\.id))
 		let spots = nodes.compactMap { node -> Galaxy.Spot? in
 			guard let place = at[node.id] else { return nil }
-			let base = tint(node.kind)
+			let base = tint(node.look)
 			let tone = node.state == "planned" ? base.blended(withFraction: 0.55, of: NSColor(white: 0.3, alpha: 1)) ?? base : base
 			let site = node.path.isEmpty ? "" : node.path + (node.line.map { ":\($0)" } ?? "")
 			return Galaxy.Spot(id: node.id, kind: node.kind, title: node.label, detail: [site, node.note].filter { !$0.isEmpty }.joined(separator: "\n"), color: tone, size: min(0.24, 0.03 + 0.032 * log2(1 + CGFloat(degree[node.id] ?? 0))),
@@ -179,6 +541,11 @@ struct Drawing: View {
 		var once: Set<String> = []
 		let links = ties.filter { at[$0.from] != nil && at[$0.to] != nil && once.insert($0.from + ">" + $0.to).inserted }.map { ($0.from, $0.to) }
 		return (spots, links)
+	}
+
+	static func arrange(_ nodes: [Node], _ all: [Node], _ ties: [Tie], _ mapped: Bool, _ heavy: Bool, _ far: CGFloat, _ aim: SCNVector3) -> (Nest, Tier, ([Galaxy.Spot], [(String, String)])) {
+		let nest = Nest(nodes, ties, Dictionary(all.map { ($0.id, $0.parent) }) { first, _ in first })
+		return (nest, mapped ? Tier() : tier(nodes), heavy ? nest.spread(far, aim) : lay(nodes, ties))
 	}
 
 	static func band(_ node: Node) -> String {
@@ -248,13 +615,16 @@ struct Drawing: View {
 		}
 	}
 
+	func node(_ id: String) -> Node? {
+		nest.at[id].map { nest.nodes[$0] }
+	}
+
 	var trail: some View {
-		let known = Dictionary(nodes.map { ($0.id, $0) }) { first, _ in first }
 		var chain: [Node] = []
-		var up = known[base]
-		while let node = up {
-			chain.insert(node, at: 0)
-			up = known[node.parent]
+		var up = node(base)
+		while let held = up {
+			chain.insert(held, at: 0)
+			up = node(held.parent)
 		}
 		return HStack(spacing: 4) {
 			ForEach(Array(chain.enumerated()), id: \.element.id) { at, node in
@@ -275,14 +645,14 @@ struct Drawing: View {
 		.padding(.horizontal, 10).padding(.vertical, 3).background(Ink.pane)
 	}
 
-	static let glyphs = ["project": "shippingbox", "package": "cube", "dir": "folder", "file": "doc.text", "symbol": "curlybraces", "dependency": "link", "external": "globe", "task": "checkmark.square", "record": "bookmark", "question": "questionmark.bubble", "plan": "map", "solution": "lightbulb", "worktree": "arrow.triangle.branch", "session": "terminal", "agent": "cpu", "tool": "wrench.adjustable", "command": "chevron.left.forwardslash.chevron.right", "skill": "sparkles"]
+	static let glyphs = ["project": "shippingbox", "package": "cube", "dir": "folder", "file": "doc.text", "symbol": "curlybraces", "dependency": "link", "external": "globe", "task": "checkmark.square", "record": "bookmark", "question": "questionmark.bubble", "plan": "map", "solution": "lightbulb", "worktree": "arrow.triangle.branch", "session": "terminal", "agent": "cpu", "tool": "wrench.adjustable", "command": "chevron.left.forwardslash.chevron.right", "skill": "sparkles", "function": "function", "method": "m.square", "variable": "character.cursor.ibeam", "const": "lock", "type": "t.square"]
 
 	func box(_ node: Node, _ width: CGFloat, _ height: CGFloat, _ links: Int) -> some View {
-		let tint = Color(nsColor: Drawing.tint(node.kind))
+		let tint = Color(nsColor: Drawing.tint(node.look))
 		let root = node.id == base
 		let held = over == node.id
 		return HStack(alignment: .top, spacing: 5) {
-			Image(systemName: Drawing.glyphs[node.kind] ?? "circle").font(.system(size: 10, weight: .medium)).foregroundStyle(tint).frame(width: 12, height: 12)
+			Image(systemName: Drawing.glyphs[node.look] ?? "circle").font(.system(size: 10, weight: .medium)).foregroundStyle(tint).frame(width: 12, height: 12)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(node.kind == "dir" || node.kind == "file" ? (node.label as NSString).lastPathComponent : node.label).font(.system(size: 11, weight: .semibold)).lineLimit(1).truncationMode(.middle)
 				Text(["worktree", "session", "agent", "tool", "command", "skill"].contains(node.kind) && !node.note.isEmpty ? node.note : Drawing.band(node)).font(.system(size: 8.5)).foregroundStyle(Ink.dim).lineLimit(1)
@@ -353,7 +723,7 @@ struct Drawing: View {
 							let bend = max(abs(b.y - a.y) * 0.5, down * 0.5)
 							line.move(to: a)
 							line.addCurve(to: b, control1: CGPoint(x: a.x, y: a.y + bend), control2: CGPoint(x: b.x, y: b.y - bend))
-							context.stroke(line, with: .color(Color(nsColor: Drawing.tint(tie.rel == "imports" ? "dependency" : known[tie.to]?.kind ?? "symbol")).opacity(held ? 1 : over.isEmpty ? 0.45 : 0.12)), style: StrokeStyle(lineWidth: held ? 1.6 : 0.8, dash: [3, 3]))
+							context.stroke(line, with: .color(Color(nsColor: Drawing.tint(tie.rel == "imports" ? "dependency" : known[tie.to]?.look ?? "symbol")).opacity(held ? 1 : over.isEmpty ? 0.45 : 0.12)), style: StrokeStyle(lineWidth: held ? 1.6 : 0.8, dash: [3, 3]))
 						}
 					}
 					.frame(width: wide, height: high).allowsHitTesting(false)
@@ -373,7 +743,7 @@ struct Drawing: View {
 					Canvas { context, size in
 						for node in nodes {
 							let at = spot(node.id)
-							context.fill(Path(CGRect(x: at.x / wide * size.width - 1.5, y: at.y / high * size.height - 1, width: 3, height: 2)), with: .color(Color(nsColor: Drawing.tint(node.kind))))
+							context.fill(Path(CGRect(x: at.x / wide * size.width - 1.5, y: at.y / high * size.height - 1, width: 3, height: 2)), with: .color(Color(nsColor: Drawing.tint(node.look))))
 						}
 					}
 					.frame(width: 180, height: 180 * min(1, max(0.2, high / wide)))
@@ -389,31 +759,133 @@ struct Drawing: View {
 		}
 	}
 
+	func pose(_ by: CGFloat, _ spot: CGPoint?) -> (scale: CGFloat, aim: CGPoint) {
+		let fit = camera.fit
+		func held(_ scale: CGFloat) -> CGFloat {
+			min(Nest.closest, max(fit * 0.5, scale))
+		}
+		let from = held(fit * zoom), next = held(from * by)
+		let middle = aim ?? CGPoint(x: nest.size.width / 2, y: nest.size.height / 2)
+		guard let spot else { return (next, middle) }
+		let x = spot.x - camera.size.width / 2, y = spot.y - camera.size.height / 2
+		return (next, CGPoint(x: middle.x + x / from - x / next, y: middle.y + y / from - y / next))
+	}
+
+	func magnify(_ by: CGFloat, _ spot: CGPoint? = nil) {
+		guard mapped else {
+			zoom = min(20, max(0.3, zoom * by))
+			return
+		}
+		let next = pose(by, spot)
+		aim = next.aim
+		zoom = next.scale / camera.fit
+	}
+
+	func slide(_ x: CGFloat, _ y: CGFloat, _ from: CGPoint) {
+		let scale = pose(1, nil).scale
+		aim = CGPoint(x: min(nest.size.width, max(0, from.x - x / scale)), y: min(nest.size.height, max(0, from.y - y / scale)))
+	}
+
+	var plane: some View {
+		GeometryReader { area in
+			let fit = min(area.size.width / nest.size.width, area.size.height / nest.size.height) * 0.96
+			let _ = (camera.fit, camera.size) = (max(fit, 0.001), area.size)
+			let now = pose(pinch, pinch == 1 ? nil : pointer)
+			let shift = CGPoint(x: area.size.width / 2 - now.aim.x * now.scale, y: area.size.height / 2 - now.aim.y * now.scale)
+			let world = { (at: CGPoint) in CGPoint(x: (at.x - shift.x) / now.scale, y: (at.y - shift.y) / now.scale) }
+			Atlas(nest: nest, scale: now.scale, shift: shift, over: over, root: base).equatable()
+				.contentShape(Rectangle())
+				.cursor(.pointingHand)
+				.onContinuousHover { phase in
+					let found = if case .active(let at) = phase { nest.hit(world(at), now.scale)?.id ?? "" } else { "" }
+					if found != over {
+						over = found
+					}
+				}
+				.gesture(DragGesture(minimumDistance: 4).onChanged { drag in
+					let from = grip ?? now.aim
+					grip = from
+					slide(drag.translation.width, drag.translation.height, from)
+				}.onEnded { _ in grip = nil })
+				.onTapGesture(count: 2, coordinateSpace: .local) { at in
+					if let found = nest.hit(world(at), now.scale) { pick(found.id) }
+				}
+				.onTapGesture(coordinateSpace: .local) { at in
+					if let found = nest.hit(world(at), now.scale), found.path != "." { layerPick(found) }
+				}
+				.overlay(alignment: .topTrailing) {
+					if nest.size.width * now.scale > area.size.width * 1.2 || nest.size.height * now.scale > area.size.height * 1.2 {
+						let unit = 180 / max(nest.size.width, nest.size.height)
+						Overview(nest: nest).equatable()
+							.frame(width: nest.size.width * unit, height: nest.size.height * unit)
+							.overlay(alignment: .topLeading) {
+								let seen = CGRect(x: -shift.x / now.scale, y: -shift.y / now.scale, width: area.size.width / now.scale, height: area.size.height / now.scale).intersection(CGRect(origin: .zero, size: nest.size))
+								if !seen.isNull {
+									Rectangle().strokeBorder(Ink.accent, lineWidth: 1).frame(width: max(3, seen.width * unit), height: max(3, seen.height * unit)).offset(x: seen.minX * unit, y: seen.minY * unit)
+								}
+							}
+							.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.slab.opacity(0.9)))
+							.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
+							.padding(10).allowsHitTesting(false)
+					}
+				}
+				.gesture(MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { done in
+					magnify(done.magnification, pointer)
+					pinch = 1
+				})
+		}
+		.clipped()
+	}
+
+	func drift(_ far: CGFloat, _ aim: SCNVector3) {
+		camera.far = far
+		camera.aim = aim
+		guard heavy, Nest.key(far, aim) != camera.key else { return }
+		let key = Nest.key(far, aim)
+		camera.key = key
+		let held = nest
+		DispatchQueue.global(qos: .userInitiated).async {
+			let found = held.spread(far, aim)
+			DispatchQueue.main.async {
+				guard held === nest, key == camera.key else { return }
+				laid = found
+			}
+		}
+	}
+
 	func load() {
 		let scope = shown
 		let dir = folder
 		let off = muted
 		let zoomed = zoomed
 		let builds = !lens.isEmpty
+		let code = scope == "repo" || scope.hasPrefix("box ")
+		let unbuilt = model.unbuilt
 		loading = true
 		DispatchQueue.global().async {
-			let ran = call(Drawing.cli, Drawing.args(scope) + ["--json", "--limit", "160"], dir: dir.isEmpty ? nil : dir)
+			let ran = call(Drawing.cli, Drawing.args(scope) + ["--json"] + (code ? ["--all"] : ["--limit", "160"]), dir: dir.isEmpty ? nil : dir)
 			let found = (try? JSONSerialization.jsonObject(with: ran.out)) as? [String: Any]
 			let said = String(decoding: ran.err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-			let got = (found?["nodes"] as? [[String: Any]] ?? []).map { one in
+			let listed = (found?["nodes"] as? [[String: Any]] ?? []).map { one in
 				Node(id: one["id"] as? String ?? "", kind: one["kind"] as? String ?? "", label: one["label"] as? String ?? "", parent: one["parent"] as? String ?? "", layer: one["layer"] as? Int ?? 0, form: one["form"] as? String ?? "", note: one["note"] as? String ?? "", path: one["path"] as? String ?? "", line: one["line"] as? Int, state: one["state"] as? String ?? "")
 			}
+			let bare = builds && !dir.isEmpty && (found == nil ? said.contains("no index") || code && said.contains("in the index") : code && !listed.contains { $0.kind != "project" })
+			let failed = bare ? unbuilt[projectRoot(dir)] ?? "" : ""
+			let got = failed.isEmpty ? listed : []
 			let tied = (found?["edges"] as? [[String: Any]] ?? []).map { one in
 				Tie(from: one["from"] as? String ?? "", to: one["to"] as? String ?? "", rel: one["rel"] as? String ?? "", weight: one["weight"] as? Int ?? 1)
 			}
-			let visible = got.filter { !off.contains($0.kind) }
-			let spread = Drawing.lay(visible, tied)
-			let tier = Drawing.tier(visible)
+			let visible = got.filter { !off.contains($0.look) }
+			let large = code && got.count > Drawing.dense
+			let crowded = code && got.count > Nest.most
+			let close = 36 / zoomed
+			let (held, tier, spread) = Drawing.arrange(visible, got, tied, large, crowded, close, SCNVector3(0, 0, 0))
 			let degree = Drawing.degree(tied)
+			let tally = Dictionary(grouping: got, by: \.look).mapValues(\.count)
 			let far = spread.0.map { hypot($0.at.x, $0.at.z) }.max() ?? 0
 			DispatchQueue.main.async {
 				guard scope == shown, dir == folder else { return }
-				if builds, found == nil, !dir.isEmpty, said.contains("no index") {
+				if bare {
 					model.reindex(dir, once: true)
 				}
 				loaded = got
@@ -423,12 +895,18 @@ struct Drawing: View {
 				laid = spread
 				tiered = tier
 				degrees = degree
+				nest = held
+				counted = tally
+				mapped = large
+				heavy = crowded
+				aim = nil
 				title = found?["title"] as? String ?? ""
 				base = found?["root"] as? String ?? ""
-				problem = dir.isEmpty ? "no repo is open" : found == nil ? (said.isEmpty ? "slyed graph " + scope + " answered nothing in " + (dir as NSString).lastPathComponent : said) : got.isEmpty ? "nothing to draw for " + scope : ""
+				problem = !failed.isEmpty ? failed : dir.isEmpty ? "no repo is open" : found == nil ? (said.isEmpty ? "slyed graph " + scope + " answered nothing in " + (dir as NSString).lastPathComponent : said) : got.isEmpty ? "nothing to draw for " + scope : ""
 				kept = ""
 				camera.zoomed = zoomed
-				home = (scope + "\t\(Date().timeIntervalSince1970)", SCNVector3(0, 0, 0), min(90, max(1.5, min(90, max(8, far * 2.4 + 4)) / zoomed)))
+				camera.key = crowded ? Nest.key(close, SCNVector3(0, 0, 0)) : ""
+				home = (scope + "\t\(Date().timeIntervalSince1970)", SCNVector3(0, 0, 0), crowded ? min(90, max(1.5, close)) : min(90, max(1.5, min(90, max(8, far * 2.4 + 4)) / zoomed)))
 				loading = false
 			}
 		}
@@ -474,15 +952,17 @@ struct Drawing: View {
 			muted.insert(kind)
 		}
 		let all = loaded, off = muted, tied = ties
+		let large = mapped, crowded = heavy, far = camera.far > 0 ? camera.far : 36, spot = camera.aim
+		camera.key = crowded ? Nest.key(far, spot) : ""
 		DispatchQueue.global().async {
-			let visible = all.filter { !off.contains($0.kind) }
-			let spread = Drawing.lay(visible, tied)
-			let tier = Drawing.tier(visible)
+			let visible = all.filter { !off.contains($0.look) }
+			let (held, tier, spread) = Drawing.arrange(visible, all, tied, large, crowded, far, spot)
 			DispatchQueue.main.async {
 				guard off == muted, all.map(\.id) == loaded.map(\.id) else { return }
 				nodes = visible
 				laid = spread
 				tiered = tier
+				nest = held
 			}
 		}
 	}
@@ -586,12 +1066,13 @@ struct Drawing: View {
 				}
 			}
 			if stacked {
-				Icon(name: "arrow.up.left.and.arrow.down.right", on: whole, tip: "Fit the whole graph in the pane") {
+				Icon(name: "arrow.up.left.and.arrow.down.right", on: whole && !mapped, tip: "Fit the whole graph in the pane") {
 					whole.toggle()
 					zoom = 1
+					aim = nil
 				}
-				Icon(name: "minus.magnifyingglass", tip: "Zoom out, or pinch") { zoom = max(0.3, zoom / 1.25) }
-				Icon(name: "plus.magnifyingglass", tip: "Zoom in, or pinch") { zoom = min(20, zoom * 1.25) }
+				Icon(name: "minus.magnifyingglass", tip: "Zoom out, or pinch") { magnify(0.8) }
+				Icon(name: "plus.magnifyingglass", tip: "Zoom in, or pinch") { magnify(1.25) }
 			}
 			Menu {
 				Button("Copy as D2") { source("--d2", "D2") }
@@ -619,13 +1100,13 @@ struct Drawing: View {
 	}
 
 	func header(_ node: Node) -> some View {
-		let tied = ties.filter { $0.from == node.id || $0.to == node.id }
+		let tied = nest.near[node.id] ?? []
 		let rels = Dictionary(grouping: tied, by: \.rel).map { $0.key + " " + String($0.value.reduce(0) { $0 + $1.weight }) }.sorted().joined(separator: " · ")
-		let color = Color(nsColor: Drawing.tint(node.kind))
+		let color = Color(nsColor: Drawing.tint(node.look))
 		return VStack(alignment: .leading, spacing: 2) {
 			HStack(spacing: 7) {
 				Circle().fill(color).frame(width: 8, height: 8).shadow(color: color, radius: 4)
-				Text(node.kind.uppercased()).font(.system(size: 9.5, weight: .medium)).tracking(0.6).foregroundStyle(Ink.dim)
+				Text(node.look.uppercased()).font(.system(size: 9.5, weight: .medium)).tracking(0.6).foregroundStyle(Ink.dim)
 				Text(node.label).font(.system(size: 12, weight: .semibold)).lineLimit(2)
 				if !node.state.isEmpty {
 					Text(node.state).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Ink.dim).padding(.horizontal, 5).background(Capsule().fill(Ink.hover))
@@ -648,22 +1129,23 @@ struct Drawing: View {
 	}
 
 	var body: some View {
-		let counted = Dictionary(grouping: loaded, by: \.kind).mapValues(\.count)
-		let known = Drawing.kinds.map(\.0)
+		let known = Drawing.shades.map(\.0)
 		let present = known.filter { counted[$0] != nil } + counted.keys.filter { !known.contains($0) }.sorted()
-		let node = nodes.first { $0.id == (stacked || !over.isEmpty ? over : kept) }
+		let node = node(stacked || !over.isEmpty ? over : kept)
 		VStack(spacing: 0) {
 			if stacked {
 				trail
 			}
 			ZStack(alignment: .topLeading) {
-				if stacked {
+				if stacked && mapped {
+					plane.background(Ink.slab.opacity(0.55))
+				} else if stacked {
 					layered.background(Ink.slab.opacity(0.55))
 				} else {
 					Graph(spots: laid.0, links: laid.1, flashes: [:], hover: { id in
 						over = id
 						if !id.isEmpty { kept = id }
-					}, pick: pick, read: { spot in { spot.detail } }, home: home, moved: { camera.far = $0; camera.aim = $1 })
+					}, pick: pick, read: { spot in { spot.detail } }, home: home, moved: drift)
 				}
 				if nodes.isEmpty {
 					Text(loading ? "reading the index" : problem).font(.system(size: 12)).foregroundStyle(Ink.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -680,7 +1162,7 @@ struct Drawing: View {
 						ForEach(present, id: \.self) { kind in
 							HStack(spacing: 5) {
 								Circle().fill(Color(nsColor: Drawing.tint(kind))).frame(width: 6, height: 6).shadow(color: Color(nsColor: Drawing.tint(kind)), radius: 3)
-								Text("\(counted[kind] ?? 0) " + (Drawing.kinds.first { $0.0 == kind }?.1 ?? kind)).monospacedDigit().lineLimit(1).fixedSize()
+								Text("\(counted[kind] ?? 0) " + (Drawing.shades.first { $0.0 == kind }?.1 ?? kind)).monospacedDigit().lineLimit(1).fixedSize()
 							}
 							.opacity(muted.contains(kind) ? 0.4 : 1).contentShape(Rectangle())
 							.cursor(page ? .pointingHand : .arrow).onTapGesture { if page { mute(kind) } }
@@ -713,8 +1195,14 @@ struct Drawing: View {
 			load()
 			listPlans()
 			wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-				guard inside, lens.isEmpty ? model.layers : shape == "layers", !event.modifierFlags.intersection([.command, .control]).isEmpty else { return event }
-				zoom = min(20, max(0.3, zoom * (1 + event.scrollingDeltaY * 0.01)))
+				guard inside, lens.isEmpty ? model.layers : shape == "layers" else { return event }
+				guard !event.modifierFlags.intersection([.command, .control]).isEmpty else {
+					guard mapped else { return event }
+					let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
+					slide(event.scrollingDeltaX * step, event.scrollingDeltaY * step, pose(1, nil).aim)
+					return nil
+				}
+				magnify(max(0.5, 1 + event.scrollingDeltaY * 0.01), pointer)
 				return nil
 			}
 		}

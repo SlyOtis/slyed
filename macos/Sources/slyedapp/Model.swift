@@ -146,6 +146,7 @@ final class Model: ObservableObject {
 	}
 	@Published var indexing: Set<String> = []
 	var tried: Set<String> = []
+	var unbuilt: [String: String] = [:]
 	struct Dot: Equatable {
 		var state: String
 		var at: Date?
@@ -586,7 +587,7 @@ final class Model: ObservableObject {
 		reindex(path)
 	}
 
-	func reindex(_ path: String, _ args: [String] = ["index"], once: Bool = false) {
+	func reindex(_ path: String, _ args: [String] = ["index", "--force"], once: Bool = false) {
 		var folder: ObjCBool = false
 		let every = path == "*"
 		let dir = every ? "" : FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue ? path : (path as NSString).deletingLastPathComponent
@@ -615,6 +616,7 @@ final class Model: ObservableObject {
 					DispatchQueue.main.async {
 						self.indexing.remove(top)
 						self.status = said.isEmpty ? "slybar " + args.joined(separator: " ") + " failed in " + (every ? "every project" : dir) : said
+						self.unbuilt[top] = ran.code == 0 ? nil : self.status
 						self.indexed += 1
 					}
 				}

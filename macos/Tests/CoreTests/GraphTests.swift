@@ -620,3 +620,32 @@ func graphGit(_ dir: String, _ args: [String]) -> (code: Int32, out: String) {
 	now = try entry()
 	#expect(now["merged"] as? Bool == true && now["dirty"] as? Int == 1 && now["stale"] as? Bool == false)
 }
+
+@Test func graphAllHoldsEverySymbolAndTheDefaultStaysTrimmed() throws {
+	var sources = graphRelated
+	sources["launch/spare.go"] = "package launch\n\nvar idle = 1\n\nfunc Rest() int { return 2 }\n"
+	let (root, store, project) = try graphIndexed(sources)
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	let whole = Graph.repo(store, project, root, 3, all: true)
+	#expect(graphSymbol(whole, "idle")?.form == "variable" && graphSymbol(whole, "idle")?.parent == "file:launch/spare.go")
+	#expect(graphSymbol(whole, "Rest")?.form == "function" && graphSymbol(whole, "Rest")?.parent == "file:launch/spare.go")
+	#expect(graphSymbol(whole, "Spare") != nil && graphSymbol(whole, "Limit") != nil)
+	#expect(graphNode(whole, "file:go.mod") != nil && graphNode(whole, "file:core/cache/cache.go") != nil)
+	#expect(graphSymbolTies(whole) == ["Launch>FetchWidget:callsx1", "Launch>Widget:usesx1", "Launch>Limit:usesx1"])
+
+	let plain = Graph.repo(store, project, root, 200)
+	#expect(graphSymbol(plain, "idle") == nil && graphSymbol(plain, "Rest") != nil)
+	#expect(Set(Graph.repo(store, project, root, 3).nodes.filter { $0.kind == "symbol" }.map(\.label)) == ["Launch", "Widget", "FetchWidget"])
+
+	let file = try #require(Graph.box(store, project, root, root, "launch/spare.go", all: true))
+	#expect(graphSymbol(file, "idle") != nil && graphSymbol(file, "Rest") != nil)
+	#expect(graphSymbol(try #require(Graph.box(store, project, root, root, "launch/spare.go")), "idle") == nil)
+	let folder = try #require(Graph.box(store, project, root, root, "launch", all: true))
+	#expect(graphSymbol(folder, "idle") != nil && graphSymbol(folder, "Rest") != nil && graphSymbol(folder, "Launch") != nil)
+
+	var narrow = whole
+	narrow.narrow("launch", ["variable"])
+	#expect(narrow.nodes.filter { $0.kind == "symbol" }.map(\.label) == ["idle"])
+	#expect(narrow.nodes.filter { $0.kind == "file" }.map(\.path) == ["launch/other.go", "launch/run.go", "launch/spare.go"])
+	#expect(narrow.has("dir:launch") && !narrow.has("dir:core"))
+}

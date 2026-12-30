@@ -132,12 +132,19 @@ struct Frame {
 	var sym: Int?
 	var scope: Scope
 	var name: String
+	var parens = 0
 }
 
 struct Braces {
 	var depth = 0
 	var stack: [Frame] = []
 	var pending: Frame?
+	var paired = false
+	var parens = 0
+
+	var grouped: Bool {
+		parens > (stack.last?.parens ?? 0)
+	}
 
 	var allowed: Bool {
 		depth == (stack.last?.open ?? 0) && (stack.last?.scope ?? .scope) != .body
@@ -157,10 +164,15 @@ struct Braces {
 
 	mutating func walk(_ line: [UInt8], _ at: Int, _ syms: inout [Sym]) {
 		for c in line {
-			if c == 123 {
+			if c == 40 {
+				parens += 1
+			} else if c == 41 {
+				parens -= 1
+			} else if c == 123 {
 				depth += 1
-				if var frame = pending {
+				if var frame = pending, !(paired && grouped) {
 					frame.open = depth
+					frame.parens = parens
 					stack.append(frame)
 					pending = nil
 				}
@@ -169,6 +181,7 @@ struct Braces {
 					if let sym = top.sym {
 						syms[sym].end = at
 					}
+					parens = top.parens
 					stack.removeLast()
 				}
 				depth -= 1
@@ -181,6 +194,7 @@ enum Parse {
 	static let extensions: [String: String] = [
 		"go": "go", "ts": "ts", "tsx": "ts", "mts": "ts", "cts": "ts", "js": "js", "jsx": "js", "mjs": "js", "cjs": "js",
 		"vue": "vue", "svelte": "svelte", "swift": "swift", "rs": "rust", "sql": "sql", "sh": "shell", "bash": "shell", "zsh": "shell",
+		"kt": "kotlin", "kts": "kotlin", "java": "java", "py": "python",
 		"json": "json", "yaml": "yaml", "yml": "yaml", "toml": "toml", "plist": "plist", "just": "just", "mk": "make",
 	]
 	static let documents: [String: String] = ["md": "markdown", "mdx": "markdown"]
@@ -189,7 +203,7 @@ enum Parse {
 		".gitignore": "ignore", ".dockerignore": "ignore", ".gitattributes": "ignore", ".npmignore": "ignore", ".prettierignore": "ignore", ".eslintignore": "ignore", ".env": "env",
 	]
 	static let locks: Set<String> = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "Package.resolved", "go.sum", "bun.lock", "composer.lock", "Gemfile.lock", "poetry.lock"]
-	static let version = 1
+	static let version = 2
 	static let sections = 400
 	static let generating = try? NSRegularExpression(pattern: "@generated\\b|\\b(auto-?generated|generated)\\b.*(do not|don't|never) (edit|modify|change)|\\b(auto-?generated|generated)\\b.*(by hand|will be overwritten)|(do not|don't) (edit|modify).*\\bgenerated\\b", options: [.caseInsensitive])
 
@@ -206,7 +220,7 @@ enum Parse {
 		}
 		return ""
 	}
-	static let groups: [String: String] = ["ts": "web", "js": "web", "vue": "web", "svelte": "web"]
+	static let groups: [String: String] = ["ts": "web", "js": "web", "vue": "web", "svelte": "web", "kotlin": "jvm", "java": "jvm"]
 
 	static func language(_ path: String) -> String? {
 		let name = (path as NSString).lastPathComponent
@@ -239,12 +253,15 @@ enum Parse {
 	}
 
 	static func mask(_ bytes: [UInt8], _ language: String) -> (code: [UInt8], plain: [UInt8]) {
-		let slashes = ["go", "ts", "js", "vue", "svelte", "swift", "rust"].contains(language)
+		let slashes = ["go", "ts", "js", "vue", "svelte", "swift", "rust", "kotlin", "java"].contains(language)
 		let block = slashes || language == "sql"
 		let dash = language == "sql"
-		let nested = language == "swift" || language == "rust"
+		let nested = language == "swift" || language == "rust" || language == "kotlin"
 		let rust = language == "rust"
 		let swift = language == "swift"
+		let kotlin = language == "kotlin"
+		let python = language == "python"
+		let tripled = swift || kotlin || python || language == "java"
 		let sql = language == "sql"
 		let go = language == "go"
 		var quotes: [UInt8] = [34, 39]
@@ -287,6 +304,14 @@ enum Parse {
 					} else if c == 96 {
 						stack.append(96)
 						i += 1
+					} else if c == 36, next == 123 || next == 95 || (next | 32 >= 97 && next | 32 <= 122) {
+						var j = i + 1
+						if next == 123 {
+							blank(j, j + 1, false)
+							j += 1
+						}
+						while j < n, Cursor.ident(bytes[j]), bytes[j] != 36 { j += 1 }
+						i = j
 					} else {
 						blank(i, i + 1, false)
 						i += 1
@@ -373,7 +398,7 @@ enum Parse {
 		while i < n {
 			let c = bytes[i]
 			let next: UInt8 = i + 1 < n ? bytes[i + 1] : 0
-			if (slashes && c == 47 && next == 47) || (dash && c == 45 && next == 45) {
+			if (slashes && c == 47 && next == 47) || (dash && c == 45 && next == 45) || (python && c == 35) {
 				var j = i
 				while j < n, bytes[j] != 10 { j += 1 }
 				blank(i, j, true)
@@ -434,11 +459,12 @@ enum Parse {
 				}
 				continue
 			}
-			if swift, c == 34, next == 34, i + 2 < n, bytes[i + 2] == 34 {
+			if tripled, c == 34 || (python && c == 39), next == c, i + 2 < n, bytes[i + 2] == c {
 				var j = i + 3
-				while j + 2 < n, !(bytes[j] == 34 && bytes[j + 1] == 34 && bytes[j + 2] == 34) {
-					j += bytes[j] == 92 ? 2 : 1
+				while j + 2 < n, !(bytes[j] == c && bytes[j + 1] == c && bytes[j + 2] == c) {
+					j += bytes[j] == 92 && !kotlin ? 2 : 1
 				}
+				while kotlin, j + 3 < n, bytes[j + 3] == c { j += 1 }
 				blank(i + 3, min(j, n), false)
 				i = min(j + 3, n)
 				continue
@@ -472,9 +498,18 @@ enum Parse {
 		return String(text.prefix(140))
 	}
 
-	static func declare(_ code: [[UInt8]], _ plain: [[UInt8]], _ find: ([UInt8], Braces) -> Found?) -> [Sym] {
+	static func continues(_ code: [[UInt8]], _ at: Int) -> Bool {
+		let blank: Set<UInt8> = [32, 9, 13]
+		if let last = code[at].last(where: { !blank.contains($0) }), [40, 44, 58, 60, 61].contains(last) { return true }
+		guard let line = code[(at + 1)...].first(where: { $0.contains { !blank.contains($0) } }) else { return false }
+		let next = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+		return [":", ",", "{", "extends ", "implements ", "throws ", "permits ", "where "].contains { next.hasPrefix($0) }
+	}
+
+	static func declare(_ code: [[UInt8]], _ plain: [[UInt8]], paired: Bool = false, _ find: ([UInt8], Braces) -> Found?) -> [Sym] {
 		var out: [Sym] = []
 		var br = Braces()
+		br.paired = paired
 		for (at, line) in code.enumerated() {
 			if br.allowed, let found = find(line, br) {
 				var sym: Int?
@@ -491,7 +526,7 @@ enum Parse {
 				}
 			}
 			br.walk(line, at + 1, &out)
-			if let pending = br.pending, pending.scope == .body {
+			if let pending = br.pending, paired ? !br.grouped && !continues(code, at) : pending.scope == .body {
 				br.pending = nil
 			}
 		}
@@ -573,11 +608,16 @@ enum Parse {
 			var look = c
 			look.space()
 			let after = look.peek
-			guard Cursor.ident(after) || after == 42 else { break }
+			guard Cursor.ident(after) || after == 42 || after == 35 else { break }
 			if word == "export" { exported = true }
 			if word == "private" || word == "protected" { hidden = true }
 		}
 		let member = br.inType
+		if member, word.isEmpty, c.peek == 35 || c.peek == 42 {
+			if c.peek == 35 { hidden = true }
+			c.i += 1
+			word = c.word()
+		}
 		switch word {
 		case "function":
 			c.space()
@@ -607,10 +647,13 @@ enum Parse {
 			let declared = word == "const" ? "const" : "variable"
 			guard let eq = tail.firstIndex(of: "=") else { return Found(kind: declared, name: name, exported: exported) }
 			let value = tail[tail.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+			if value == "class" || value.hasPrefix("class ") || value.hasPrefix("class{") {
+				return Found(kind: "type", name: name, exported: exported, frame: .type)
+			}
 			let fn = value.hasPrefix("function") || value.hasPrefix("async") || value.hasPrefix("(") && value.contains("=>") || value.range(of: #"^[\w$]+\s*=>"#, options: .regularExpression) != nil
 			return Found(kind: fn ? "function" : declared, name: name, exported: exported, frame: line.contains(123) ? .body : nil)
 		default:
-			guard member, !word.isEmpty, !tsNotMethods.contains(word) else { return nil }
+			guard member, !word.isEmpty, !tsNotMethods.contains(word) || (word == "delete" && line.contains(123)) else { return nil }
 			c.space()
 			if c.peek == 40 || c.peek == 60 {
 				return Found(kind: "function", name: word, exported: !hidden, frame: .body)
@@ -774,8 +817,87 @@ enum Parse {
 		}
 	}
 
-	static func shell(_ line: [UInt8], _ br: Braces) -> Found? {
+	static let shellAssign = cache(#"^([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?="#)
+
+	static func shellAfter(_ text: Substring) -> Substring {
+		var stack: [Character] = []
+		var before: Character = " "
+		var at = text.startIndex
+		while at < text.endIndex {
+			let ch = text[at]
+			let top = stack.last
+			if ch == "\\", top != "'" {
+				at = text.index(at, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
+				before = " "
+				continue
+			}
+			if top == "'" {
+				if ch == "'" { stack.removeLast() }
+			} else if ch == "\"" || ch == "`" {
+				if top == ch { stack.removeLast() } else { stack.append(ch) }
+			} else if ch == "(", top != "\"" || before == "$" {
+				stack.append("(")
+			} else if ch == "{", before == "$" {
+				stack.append("{")
+			} else if (ch == ")" && top == "(") || (ch == "}" && top == "{") {
+				stack.removeLast()
+			} else if ch == "'", top != "\"" {
+				stack.append("'")
+			} else if stack.isEmpty, " \t;&|".contains(ch) {
+				break
+			}
+			before = ch
+			at = text.index(after: at)
+		}
+		return text[at...].drop { $0 == " " || $0 == "\t" }
+	}
+
+	static func shellVariables(_ text: String) -> Found? {
+		var rest = Substring(text)
+		var constant = false
+		var exported = false
+		var declared = false
+		let head = String(rest.prefix { $0.isLetter })
+		if ["export", "readonly", "declare", "typeset"].contains(head), rest.dropFirst(head.count).first == " " {
+			declared = true
+			exported = head == "export"
+			constant = head == "readonly"
+			rest = rest.dropFirst(head.count).drop { $0 == " " || $0 == "\t" }
+			while rest.hasPrefix("-") {
+				let flag = rest.prefix { $0 != " " && $0 != "\t" }
+				if flag.contains("f") || flag.contains("p") { return nil }
+				if flag.contains("r") { constant = true }
+				if flag.contains("x") { exported = true }
+				rest = rest.dropFirst(flag.count).drop { $0 == " " || $0 == "\t" }
+			}
+		}
+		var names: [String] = []
+		var prefixed: [String] = []
+		while !rest.isEmpty {
+			let part = String(rest)
+			if let found = shellAssign.firstMatch(in: part, range: NSRange(part.startIndex..., in: part)), let whole = Range(found.range, in: part), let name = Range(found.range(at: 1), in: part) {
+				prefixed.append(String(part[name]))
+				rest = shellAfter(part[whole.upperBound...])
+				guard let next = rest.first, !";&|)".contains(next) else {
+					names += prefixed
+					prefixed = []
+					rest = rest.drop { ";&| \t".contains($0) }
+					continue
+				}
+			} else if declared, let first = rest.first, first.isLetter || first == "_" {
+				rest = rest.drop { $0.isLetter || $0.isNumber || $0 == "_" }.drop { $0 == " " || $0 == "\t" }
+			} else {
+				break
+			}
+		}
+		if declared { names += prefixed }
+		return names.first.map { Found(kind: constant ? "const" : "variable", name: $0, exported: exported, also: Array(names.dropFirst())) }
+	}
+
+	static func shell(_ line: [UInt8], _ br: Braces, _ seen: inout Set<String>, _ joined: inout Bool) -> Found? {
 		var text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+		let continued = joined
+		joined = text.hasSuffix("\\")
 		var name = ""
 		if text.hasPrefix("function ") {
 			text = String(text.dropFirst(9)).trimmingCharacters(in: .whitespaces)
@@ -786,7 +908,400 @@ enum Parse {
 				name = head
 			}
 		}
-		return name.isEmpty ? nil : Found(kind: "function", name: name, frame: .body)
+		if !name.isEmpty { return Found(kind: "function", name: name, frame: .body) }
+		guard !continued, var found = shellVariables(text) else { return nil }
+		let fresh = ([found.name] + found.also).filter { seen.insert($0).inserted }
+		guard let first = fresh.first else { return nil }
+		found.name = first
+		found.also = Array(fresh.dropFirst())
+		return found
+	}
+
+	static func angled(_ c: inout Cursor) {
+		c.space()
+		guard c.peek == 60 else { return }
+		var depth = 0
+		while c.i < c.b.count {
+			if c.b[c.i] == 60 { depth += 1 }
+			if c.b[c.i] == 62, c.b[c.i - 1] != 45 { depth -= 1 }
+			c.i += 1
+			if depth == 0 { return }
+		}
+	}
+
+	static func bare(_ text: String) -> String {
+		var depth = 0
+		var before: Character = " "
+		var out = ""
+		for ch in text {
+			if ch == "<" {
+				depth += 1
+			} else if ch == ">", before != "-" {
+				depth -= 1
+			} else if depth == 0 {
+				out.append(ch)
+			}
+			before = ch
+		}
+		return out
+	}
+
+	static func received(_ head: String) -> (name: String, receiver: String?) {
+		let parts = bare(head).replacingOccurrences(of: "?", with: "").trimmingCharacters(in: .whitespaces).components(separatedBy: ".")
+		return (parts.last ?? "", parts.count > 1 ? parts[parts.count - 2] : nil)
+	}
+
+	static func entries(_ text: String) -> (names: [String], closed: Bool) {
+		var depth = 0
+		var flat = ""
+		var closed = false
+		for ch in text {
+			if "({[<".contains(ch) {
+				depth += 1
+			} else if ")}]>".contains(ch) {
+				if depth == 0 {
+					closed = true
+					break
+				}
+				depth -= 1
+			} else if depth == 0, ch == ";" {
+				closed = true
+				break
+			} else if depth == 0 {
+				flat.append(ch)
+			}
+		}
+		let names = flat.components(separatedBy: ",").compactMap { part -> String? in
+			guard let word = part.split(whereSeparator: { $0 == " " || $0 == "\t" }).first(where: { !$0.hasPrefix("@") }).map(String.init) else { return nil }
+			return upper(word) ? members(word).first : nil
+		}
+		return (names, closed)
+	}
+
+	static func listed(_ line: [UInt8], _ br: Braces, _ listing: inout String?) -> Found? {
+		guard let name = listing, br.container == name, br.depth == br.stack.last?.open else { return nil }
+		let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+		if text.isEmpty { return nil }
+		let found = entries(text)
+		if found.closed || (found.names.isEmpty && text.first?.isLowercase == true) { listing = nil }
+		return found.names.first.map { Found(kind: "const", name: $0, also: Array(found.names.dropFirst())) }
+	}
+
+	static let kotlinModifiers: Set<String> = ["public", "private", "protected", "internal", "open", "final", "abstract", "sealed", "data", "annotation", "inner", "value", "inline", "override", "lateinit", "tailrec", "operator", "infix", "suspend", "external", "const", "expect", "actual", "companion"]
+
+	static func kotlin(_ line: [UInt8], _ br: Braces, _ listing: inout String?) -> Found? {
+		guard !br.grouped else { return nil }
+		if let found = listed(line, br, &listing) { return found }
+		var c = Cursor(line)
+		var hidden = false
+		var enumerated = false
+		var companion = false
+		var word = ""
+		while true {
+			c.space()
+			if c.peek == 64 {
+				c.i += 1
+				_ = c.dotted()
+				if c.peek == 58 {
+					c.i += 1
+					_ = c.dotted()
+				}
+				c.skipGroup()
+				continue
+			}
+			word = c.word()
+			if word == "enum" {
+				enumerated = true
+				continue
+			}
+			if word == "fun", c.ahead() == "interface" { continue }
+			guard kotlinModifiers.contains(word) else { break }
+			if word == "private" { hidden = true }
+			if word == "companion" { companion = true }
+		}
+		let exported = !hidden
+		switch word {
+		case "fun":
+			angled(&c)
+			let rest = c.rest
+			let head = String(rest.prefix { $0 != "(" })
+			let target = head.contains("`") ? (name: rest.components(separatedBy: "`")[1], receiver: nil) : received(head)
+			return target.name.isEmpty ? nil : Found(kind: target.receiver == nil ? "function" : "method", name: target.name, exported: exported, frame: .body, container: target.receiver)
+		case "class", "interface", "object":
+			let name = c.word()
+			if word == "object", companion { return Found(kind: "type", name: name, emit: false, frame: .type, frameName: br.container ?? "") }
+			guard !name.isEmpty else { return nil }
+			if enumerated { listing = name }
+			return Found(kind: "type", name: name, exported: exported, frame: .type)
+		case "typealias":
+			let name = c.word()
+			return name.isEmpty ? nil : Found(kind: "type", name: name, exported: exported)
+		case "val", "var":
+			angled(&c)
+			let head = bare(String(c.rest.prefix { !":=({".contains($0) }))
+			let target = received(head.split(separator: " ").first.map(String.init) ?? "")
+			return target.name.isEmpty ? nil : Found(kind: word == "var" ? "variable" : "const", name: target.name, exported: exported, frame: .body, container: target.receiver)
+		default:
+			return nil
+		}
+	}
+
+	static let javaModifiers: Set<String> = ["public", "private", "protected", "static", "final", "abstract", "synchronized", "native", "transient", "volatile", "strictfp", "default", "sealed"]
+	static let javaNotTypes: Set<String> = ["return", "new", "throw", "else", "if", "for", "while", "switch", "case", "do", "try", "assert", "yield", "package", "import", "break", "continue", "extends", "implements", "throws", "permits", "this", "super"]
+
+	static func declarators(_ text: String) -> [String] {
+		var depth = 0
+		var parts = [""]
+		for ch in text {
+			if "([{<".contains(ch) { depth += 1 }
+			if ")]}>".contains(ch) { depth -= 1 }
+			if depth == 0, ch == ";" { break }
+			if depth == 0, ch == "," {
+				parts.append("")
+			} else {
+				parts[parts.count - 1].append(ch)
+			}
+		}
+		return parts.dropFirst().compactMap { part in
+			let clean = part.trimmingCharacters(in: .whitespaces)
+			let name = String(clean.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" })
+			let after = clean.dropFirst(name.count).drop { $0 == " " }.first
+			return !name.isEmpty && (after == nil || after == "=" || after == "[") ? name : nil
+		}
+	}
+
+	static func java(_ line: [UInt8], _ br: Braces, _ listing: inout String?) -> Found? {
+		guard !br.grouped else { return nil }
+		if let found = listed(line, br, &listing) { return found }
+		var c = Cursor(line)
+		var hidden = false
+		var constant = false
+		var word = ""
+		while true {
+			c.space()
+			if c.peek == 64 {
+				c.i += 1
+				word = c.dotted()
+				if word == "interface" { break }
+				c.skipGroup()
+				continue
+			}
+			if c.peek == 60 {
+				angled(&c)
+				continue
+			}
+			word = c.word()
+			if word == "non", c.peek == 45 {
+				c.i += 1
+				_ = c.word()
+				continue
+			}
+			guard javaModifiers.contains(word) else { break }
+			if word == "private" { hidden = true }
+			if word == "final" { constant = true }
+		}
+		let exported = !hidden
+		var look = c
+		let recorded = word == "record" && !look.word().isEmpty && (look.peek == 40 || look.peek == 60)
+		if word == "class" || word == "interface" || word == "enum" || recorded {
+			let name = c.word()
+			guard !name.isEmpty else { return nil }
+			if word == "enum" { listing = name }
+			return Found(kind: "type", name: name, exported: exported, frame: .type)
+		}
+		guard br.inType, !word.isEmpty, !javaNotTypes.contains(word) else { return nil }
+		while true {
+			c.space()
+			if c.peek == 60 {
+				angled(&c)
+			} else if c.peek == 91 || c.peek == 93 {
+				c.i += 1
+			} else if c.peek == 46 {
+				c.i += 1
+				_ = c.word()
+			} else {
+				break
+			}
+		}
+		let name = c.word()
+		guard !name.isEmpty else { return nil }
+		while c.peek == 32 || c.peek == 9 || c.peek == 91 || c.peek == 93 { c.i += 1 }
+		if c.peek == 40 { return Found(kind: "function", name: name, exported: exported, frame: .body) }
+		guard c.peek == 61 || c.peek == 59 || c.peek == 44 else { return nil }
+		return Found(kind: constant ? "const" : "variable", name: name, exported: exported, frame: .body, also: declarators(c.rest))
+	}
+
+	static let constructed = cache(#"(?:\b(private)\s+(?:[a-z]+\s+)*)?\b(val|var)\s+([A-Za-z_]\w*)"#)
+
+	static func headed(_ code: [[UInt8]], _ plain: [[UInt8]], _ type: Sym) -> [Sym] {
+		let first = String(decoding: code[type.line - 1], as: UTF8.self)
+		guard let keyword = first.range(of: #"\b(class|enum)\s+"#, options: .regularExpression), let named = first.range(of: type.name, range: keyword.upperBound..<first.endIndex) else { return [] }
+		var c = Cursor(Array(first[named.upperBound...].utf8))
+		angled(&c)
+		while true {
+			c.space()
+			if c.peek == 64 {
+				c.i += 1
+				_ = c.word()
+				c.skipGroup()
+			} else if Cursor.ident(c.peek) {
+				_ = c.word()
+			} else {
+				break
+			}
+		}
+		var out: [Sym] = []
+		var rest = c.rest
+		var row = type.line - 1
+		var depth = 0
+		var inside = c.peek == 40
+		while inside {
+			var end = rest.endIndex
+			for index in rest.indices {
+				if rest[index] == "(" { depth += 1 }
+				if rest[index] == ")" {
+					depth -= 1
+					if depth == 0 {
+						end = index
+						inside = false
+						break
+					}
+				}
+			}
+			let segment = String(rest[..<end])
+			for found in constructed.matches(in: segment, range: NSRange(segment.startIndex..., in: segment)) {
+				guard let word = Range(found.range(at: 2), in: segment), let name = Range(found.range(at: 3), in: segment) else { continue }
+				out.append(Sym(kind: segment[word] == "var" ? "variable" : "const", name: String(segment[name]), container: type.name, line: row + 1, end: row + 1, exported: found.range(at: 1).location == NSNotFound, signature: signature(plain[row])))
+			}
+			rest = String(rest[end...])
+			if inside {
+				row += 1
+				if row >= code.count { break }
+				rest = String(decoding: code[row], as: UTF8.self)
+			}
+		}
+		if first[keyword].hasPrefix("enum"), let brace = rest.firstIndex(of: "{") {
+			for name in entries(String(rest[rest.index(after: brace)...])).names {
+				out.append(Sym(kind: "const", name: name, container: type.name, line: row + 1, end: row + 1, exported: true, signature: signature(plain[row])))
+			}
+		}
+		return out
+	}
+
+	static func jvm(_ code: [[UInt8]], _ plain: [[UInt8]], _ language: String) -> [Sym] {
+		var listing: String?
+		var out = declare(code, plain, paired: true) { line, br in language == "java" ? java(line, br, &listing) : kotlin(line, br, &listing) }
+		out += out.filter { $0.kind == "type" }.flatMap { headed(code, plain, $0) }
+		out.sort { $0.line < $1.line }
+		return out
+	}
+
+	static let pythonAssign = cache(#"^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::(?!=)\s*([^=]+))?(=(?!=))?"#)
+	static let pythonWords: Set<String> = ["else", "try", "except", "finally", "if", "elif", "for", "while", "with", "lambda", "return", "case", "match"]
+
+	static func python(_ code: [[UInt8]], _ plain: [[UInt8]]) -> [Sym] {
+		var out: [Sym] = []
+		var stack: [(indent: Int, sym: Int, name: String, body: Bool)] = []
+		var seen: Set<String> = []
+		var depth = 0
+		var joined = false
+		var open: [Int] = []
+		var last = 0
+		func close(_ indent: Int) {
+			while let top = stack.last, top.indent >= indent {
+				out[top.sym].end = max(out[top.sym].line, last)
+				stack.removeLast()
+			}
+		}
+		func add(_ kind: String, _ name: String, _ at: Int) {
+			out.append(Sym(kind: kind, name: name, container: stack.last?.name, line: at + 1, end: at + 1, exported: !name.hasPrefix("_"), signature: signature(plain[at])))
+		}
+		for (at, line) in code.enumerated() {
+			let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+			guard let head = text.first else { continue }
+			let starts = depth == 0 && !joined && (head.isLetter || head == "_" || head == "@")
+			for c in line {
+				if c == 40 || c == 91 || c == 123 {
+					depth += 1
+				} else if c == 41 || c == 93 || c == 125 {
+					depth = max(depth - 1, 0)
+				}
+			}
+			joined = text.hasSuffix("\\")
+			if starts {
+				let indent = line.prefix { $0 == 32 || $0 == 9 }.count
+				close(indent)
+			}
+			if starts, stack.last?.body != true {
+				var c = Cursor(line)
+				var word = c.word()
+				if word == "async" { word = c.word() }
+				if word == "def" || word == "class" {
+					let name = c.word()
+					if !name.isEmpty {
+						add(word == "class" ? "type" : stack.isEmpty ? "function" : "method", name, at)
+						stack.append((line.prefix { $0 == 32 || $0 == 9 }.count, out.count - 1, name, word == "def"))
+					}
+				} else if word == "type", !c.ahead().isEmpty {
+					add("type", c.word(), at)
+				} else if !pythonWords.contains(word), let found = pythonAssign.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), found.range(at: 2).location != NSNotFound || found.range(at: 3).location != NSNotFound, let named = Range(found.range(at: 1), in: text), let whole = Range(found.range, in: text) {
+					let note = Range(found.range(at: 2), in: text).map { String(text[$0]) } ?? ""
+					let value = text[whole.upperBound...].trimmingCharacters(in: .whitespaces)
+					for name in members(String(text[named])) where name != "_" && seen.insert((stack.last?.name ?? "") + "." + name).inserted {
+						let constant = note.hasPrefix("Final") || (name.contains { $0.isUppercase } && !name.contains { $0.isLowercase })
+						add(note.contains("TypeAlias") ? "type" : value.hasPrefix("lambda") ? (stack.isEmpty ? "function" : "method") : constant ? "const" : "variable", name, at)
+						if depth > 0 { open.append(out.count - 1) }
+					}
+				}
+			}
+			last = at + 1
+			if depth == 0 {
+				for sym in open { out[sym].end = at + 1 }
+				open = []
+			}
+		}
+		close(0)
+		return out
+	}
+
+	static func pythonStatement(_ code: [[UInt8]], _ at: Int) -> (text: String, end: Int) {
+		var text = ""
+		var depth = 0
+		var end = at
+		while end < code.count, end - at < 200 {
+			var line = String(decoding: code[end], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+			depth += line.filter { $0 == "(" }.count - line.filter { $0 == ")" }.count
+			let joined = line.hasSuffix("\\")
+			if joined { line.removeLast() }
+			text += line + " "
+			if depth <= 0, !joined { break }
+			end += 1
+		}
+		return (text, min(end, code.count - 1))
+	}
+
+	static func pythonImports(_ code: [[UInt8]]) -> [Imp] {
+		var out: [Imp] = []
+		var at = 0
+		func named(_ list: Substring) -> [String] {
+			list.components(separatedBy: ",").compactMap { $0.split { " \t()".contains($0) }.first.map(String.init) }
+		}
+		while at < code.count {
+			let first = String(decoding: code[at], as: UTF8.self).trimmingCharacters(in: .whitespaces)
+			guard first.hasPrefix("import ") || first.hasPrefix("from ") else {
+				at += 1
+				continue
+			}
+			let statement = pythonStatement(code, at)
+			if first.hasPrefix("import ") {
+				out += named(statement.text.dropFirst(7)).map { Imp(raw: $0, line: at + 1) }
+			} else if let cut = statement.text.range(of: " import") {
+				let module = statement.text[..<cut.lowerBound].dropFirst(5).trimmingCharacters(in: .whitespaces)
+				out += named(statement.text[cut.upperBound...]).map { Imp(raw: $0 == "*" ? module : module.hasSuffix(".") ? module + $0 : module + "." + $0, line: at + 1) }
+			}
+			at = statement.end + 1
+		}
+		return out
 	}
 
 	static func cache(_ pattern: String, _ options: NSRegularExpression.Options = []) -> NSRegularExpression {
@@ -812,10 +1327,12 @@ enum Parse {
 		"go": cache(#"\bos\.(?:Getenv|LookupEnv)\(\s*"([A-Za-z_][A-Za-z0-9_]*)""#),
 		"rust": cache(#"\b(?:env::var(?:_os)?|env!|option_env!)\(\s*"([A-Za-z_][A-Za-z0-9_]*)""#),
 		"swift": cache(#"\b(?:env|environment)\[\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\]|\bgetenv\(\s*"([A-Za-z_][A-Za-z0-9_]*)""#),
+		"jvm": cache(#"\bSystem\.getenv\(\s*"([A-Za-z_][A-Za-z0-9_]*)""#),
+		"python": cache(#"\b(?:os\.getenv|environ\.get|environ\.setdefault)\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']|\benviron\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]"#),
 		"web": cache(#"\bprocess\.env\.([A-Za-z_][A-Za-z0-9_]*)|\bimport\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)|\benv\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]|\bDeno\.env\.get\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']"#),
 	]
 	static let reaching: [String: [String]] = [
-		"go": ["env"], "rust": ["env"], "swift": ["env"], "web": ["env"], "workflow": ["just"], "npm": ["just"], "docker": ["just"], "make": ["just"],
+		"go": ["env"], "rust": ["env"], "swift": ["env"], "web": ["env"], "jvm": ["env"], "python": ["env"], "workflow": ["just"], "npm": ["just"], "docker": ["just"], "make": ["just"],
 	]
 
 	static func starts(_ text: NSString) -> [Int] {
@@ -1195,6 +1712,19 @@ enum Parse {
 			}
 			syms.sort { $0.line < $1.line }
 			parsed.symbols = syms
+		case "kotlin", "java":
+			parsed.symbols = jvm(code, plain, language)
+			for (at, line) in code.enumerated() {
+				var c = Cursor(line)
+				guard c.word() == "import" else { continue }
+				var path = c.dotted()
+				if path == "static" { path = c.dotted() }
+				if c.peek == 42 { path += "*" }
+				if !path.isEmpty { parsed.imports.append(Imp(raw: path, line: at + 1)) }
+			}
+		case "python":
+			parsed.symbols = python(code, plain)
+			parsed.imports = pythonImports(code)
 		case "sql":
 			let codeText = String(decoding: codeBytes, as: UTF8.self) as NSString
 			let table = starts(codeText)
@@ -1231,7 +1761,9 @@ enum Parse {
 				parsed.symbols.append(Sym(kind: kind, name: last, container: parts.count > 1 ? parts[parts.count - 2] : nil, line: start, end: max(start, end), exported: true, signature: signature(plain[start - 1])))
 			}
 		case "shell":
-			parsed.symbols = declare(code, plain) { line, br in shell(line, br) }
+			var seen: Set<String> = []
+			var joined = false
+			parsed.symbols = declare(code, plain) { line, br in shell(line, br, &seen, &joined) }
 			for (at, line) in plain.enumerated() {
 				let trimmed = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
 				for found in shellRun.matches(in: trimmed, range: NSRange(location: 0, length: (trimmed as NSString).length)) {
@@ -1345,6 +1877,24 @@ enum Parse {
 			let last = imp.raw.components(separatedBy: "::").last ?? ""
 			guard !imp.raw.hasPrefix("mod "), last != "self", !last.isEmpty, last.utf8.allSatisfy(Cursor.ident) else { return ([], [imp.line]) }
 			return ([last], [imp.line])
+		case "kotlin", "java":
+			let parts = words(text(imp.line))
+			if let at = parts.firstIndex(of: "as"), at + 1 < parts.count { return ([parts[at + 1]], [imp.line]) }
+			let last = imp.raw.components(separatedBy: ".").last ?? ""
+			return (last == "*" || last.isEmpty ? [] : [last], [imp.line])
+		case "python":
+			let statement = pythonStatement(plain, imp.line - 1)
+			let lines = Array(imp.line...(statement.end + 1))
+			let from = statement.text.hasPrefix("from ")
+			let wanted = from ? imp.raw.components(separatedBy: ".").last ?? "" : imp.raw
+			guard let head = statement.text.range(of: "import ") else { return ([], lines) }
+			for entry in statement.text[head.upperBound...].components(separatedBy: ",") {
+				let parts = entry.split { " \t()\\".contains($0) }.map(String.init)
+				guard parts.first == wanted else { continue }
+				if parts.count >= 3, parts[1] == "as" { return ([parts[2]], lines) }
+				return ([from ? wanted : wanted.components(separatedBy: ".")[0]], lines)
+			}
+			return ([], lines)
 		default:
 			return ([], [imp.line])
 		}
@@ -1442,7 +1992,7 @@ enum Parse {
 				i += 1
 				continue
 			}
-			guard Cursor.ident(c) else {
+			guard Cursor.ident(c), !(dash && c == 36) else {
 				i += 1
 				continue
 			}
@@ -1478,7 +2028,7 @@ extension Parse {
 	static let identifier = cache(#"^[A-Za-z_][A-Za-z0-9_-]*$"#)
 	static let dockerAssign = cache(#"^([A-Za-z_][A-Za-z0-9_]*)="#)
 	static let plistToken = cache(#"<(/?)(?:dict|array)>|<key>([^<]*)</key>"#)
-	static let scripted: Set<String> = ["sh", "bash", "zsh", "js", "mjs", "cjs", "ts", "mts", "tsx", "jsx", "go", "swift", "rs", "sql", "json", "yaml", "yml", "toml"]
+	static let scripted: Set<String> = ["sh", "bash", "zsh", "py", "kts", "js", "mjs", "cjs", "ts", "mts", "tsx", "jsx", "go", "swift", "rs", "sql", "json", "yaml", "yml", "toml"]
 
 	static func commands(_ text: String, _ line: Int, _ parsed: inout Parsed) {
 		let words = text.split(whereSeparator: { " \t;&|()\"'=".contains($0) }).map(String.init)
