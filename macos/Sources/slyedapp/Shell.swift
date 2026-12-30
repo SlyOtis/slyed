@@ -596,19 +596,27 @@ struct Shell: View {
 									projects(group)
 									ScrollView { projects(group).background(Thin()) }.scrollIndicators(.visible)
 								}
-								.layoutPriority(2)
+								.layoutPriority(1)
 							}
 						}
 						if !model.plan.isEmpty || !model.waiting.isEmpty || !listed.isEmpty {
 							Color.clear.frame(height: 12)
-								.contentShape(Rectangle())
-								.cursor(.resizeUpDown)
-								.gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { drag in
-									model.span = max(60, (model.span > 0 ? model.span : 300) - drag.translation.height + model.dragged)
-									model.dragged = drag.translation.height
-									UserDefaults.standard.set(model.span, forKey: "span")
-								}.onEnded { _ in model.dragged = 0 })
-								.tip("Drag to resize the reviews")
+								.overlay {
+									Color.clear.frame(height: 26)
+										.contentShape(Rectangle())
+										.cursor(.resizeUpDown)
+										.gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { drag in
+											model.span = max(40, (model.span > 0 ? model.span : max(model.lofty, 24)) - drag.translation.height + model.dragged)
+											model.dragged = drag.translation.height
+											UserDefaults.standard.set(model.span, forKey: "span")
+										}.onEnded { _ in model.dragged = 0 })
+										.onTapGesture(count: 2) {
+											model.span = 0
+											UserDefaults.standard.set(0, forKey: "span")
+										}
+										.tip("Drag to resize, double click to fit the reviews")
+								}
+								.zIndex(1)
 							HStack(spacing: 4) {
 								Text("REVIEWS").font(.system(size: 10 * model.scale)).tracking(0.6).foregroundStyle(Ink.dim)
 								Text("\(max(model.waiting.count + listed.count, 1))").font(.system(size: 10 * model.scale)).monospacedDigit().foregroundStyle(Ink.dim)
@@ -623,12 +631,12 @@ struct Shell: View {
 									.background(Thin())
 							}
 							.scrollIndicators(.visible)
-							.frame(minHeight: min(max(model.lofty, 24), 60), maxHeight: model.span > 0 ? min(model.span, max(model.lofty, 24)) : max(model.lofty, 24))
+							.frame(minHeight: 40, maxHeight: model.span > 0 ? model.span : max(model.lofty, 24))
 							.background(RoundedRectangle(cornerRadius: Ink.card).fill(Ink.accent.opacity(0.1)))
 							.clipShape(RoundedRectangle(cornerRadius: Ink.card))
 							.overlay(RoundedRectangle(cornerRadius: Ink.card).strokeBorder(Ink.accent.opacity(0.45), lineWidth: 1))
 							.padding(.bottom, 4)
-							.layoutPriority(1)
+							.layoutPriority(2)
 						}
 						if !model.hidden.contains("agents") {
 							Crew(tick: model.tick) { crew in
@@ -659,8 +667,8 @@ struct Shell: View {
 											.background(Thin())
 									}
 									.scrollIndicators(.visible)
-									.frame(minHeight: min(model.fitted, 60), maxHeight: model.high > 0 ? min(model.high, model.fitted) : model.fitted)
-									.layoutPriority(1)
+									.frame(minHeight: 40, maxHeight: model.high > 0 ? model.high : model.fitted)
+									.layoutPriority(2)
 									.background(RoundedRectangle(cornerRadius: Ink.card).fill(Ink.info.opacity(0.1)))
 									.overlay(RoundedRectangle(cornerRadius: Ink.card).strokeBorder(Ink.info.opacity(0.3), lineWidth: 1))
 									.onHover {
