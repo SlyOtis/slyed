@@ -296,6 +296,129 @@ private let header = "No,UI_Category,Recommended_Pattern,Style_Priority,Color_Mo
 	#expect(Design.address(file)?.hasSuffix(".html") == true)
 }
 
+private func wired() throws -> (store: Store, dir: String, board: Int, id: [String: Int]) {
+	let (store, dir) = try fresh()
+	let screens = ["signin-default", "home-default", "home-scrolled-default", "home-dark", "leave-default", "leave-dark", "leave-scrolled", "leave-request-default", "parking-default", "profile-default", "more-default", "guide-default", "help-default", "team-default", "team-person-default", "orphan"]
+	var id: [String: Int] = [:]
+	for name in screens {
+		id[name] = try #require(Design.page(store, ["https://app.test/" + name], Design.screens, "", ["name": name], project: 0).first?.image)
+	}
+	let links = [("signin-default", "home-default", "Logg inn"), ("home-default", "home-dark", "dark"), ("home-default", "home-scrolled-default", "scrolled"), ("leave-default", "leave-dark", "dark"), ("leave-default", "leave-scrolled", "scrolled"),
+		("home-default", "leave-default", "Leave"), ("home-default", "parking-default", "Parking"), ("home-default", "profile-default", "Profile"), ("home-default", "more-default", "More"), ("leave-default", "leave-request-default", "Ask for leave"),
+		("more-default", "guide-default", "Guide"), ("more-default", "help-default", "Help"), ("more-default", "profile-default", "Profile"), ("more-default", "team-default", "Team"), ("team-default", "team-person-default", "Person")]
+	for (from, to, label) in links {
+		#expect(Design.link(store, try #require(id[from]), try #require(id[to]), label, false) == 0)
+	}
+	return (store, dir, Design.board(store, Design.screens, project: 0).id, id)
+}
+
+private func steps(_ chart: Design.Chart, _ name: String) -> [String] {
+	chart.flows.first { $0.name == name }?.steps.map { Design.base(chart.names[$0] ?? "") } ?? []
+}
+
+@Test func flowsAreDerivedFromTheLinksAndListed() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let chart = Design.chart(held.store, held.board)
+	#expect(!chart.stored)
+	#expect(chart.flows.map(\.number) == Array(1...9))
+	#expect(chart.flows.map(\.name) == ["Logg inn", "Leave", "More", "Parking", "Profile", "Profile", "Guide", "Help", "Team"])
+	#expect(steps(chart, "Logg inn") == ["signin", "home"])
+	#expect(steps(chart, "Leave") == ["home", "leave", "leave-request"])
+	#expect(steps(chart, "Team") == ["more", "team", "team-person"])
+	let leave = try #require(chart.flows.first { $0.name == "Leave" })
+	#expect(leave.mark == held.id["leave-default"])
+	let dark = try #require(held.id["leave-dark"]), orphan = try #require(held.id["orphan"])
+	#expect(leave.screens.count == 7 && leave.step(dark) == 2 && leave.step(orphan) == nil)
+	#expect(chart.rest == [orphan])
+	#expect(Design.along(leave, chart).map(\.label) == ["Leave", "Ask for leave"])
+	#expect(Design.flow(held.store, [], [:], false, project: 0) == 0)
+	#expect(held.store.rows("SELECT count(*) FROM design_flows").first?.int(0) == 0)
+}
+
+@Test func flowAddKeepsTheDerivedOnesAndAddsFromScreens() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let signin = try #require(held.id["signin-default"]), leave = try #require(held.id["leave-default"])
+	#expect(Design.flow(held.store, ["add", "Back to work", "\(signin)", "\(leave)"], [:], false, project: 0) == 0)
+	#expect(Design.flow(held.store, ["add", "nothing", "999"], [:], false, project: 0) == 2)
+	let chart = Design.chart(held.store, held.board)
+	#expect(chart.stored && chart.flows.count == 10)
+	#expect(chart.flows.last?.name == "Back to work" && chart.flows.last?.steps == [signin, leave] && chart.flows.last?.mark == leave)
+}
+
+@Test func flowSetChangesTheScreensOfOne() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let home = try #require(held.id["home-default"]), orphan = try #require(held.id["orphan"])
+	#expect(Design.flow(held.store, ["set", "2", "\(home),\(orphan)"], [:], false, project: 0) == 0)
+	#expect(Design.flow(held.store, ["set", "77", "\(home)"], [:], false, project: 0) == 1)
+	#expect(Design.chart(held.store, held.board).flows[1].steps == [home, orphan])
+}
+
+@Test func flowRenameByNumberOrName() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	#expect(Design.flow(held.store, ["rename", "2", "Ask", "for", "a", "day"], [:], false, project: 0) == 0)
+	#expect(Design.flow(held.store, ["rename", "parking", "Park"], [:], false, project: 0) == 0)
+	#expect(Design.chart(held.store, held.board).flows.map(\.name).prefix(4) == ["Logg inn", "Ask for a day", "More", "Park"])
+}
+
+@Test func flowDropRenumbersTheRest() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	#expect(Design.flow(held.store, ["drop", "Leave"], [:], false, project: 0) == 0)
+	#expect(Design.flow(held.store, ["drop", "Leave"], [:], false, project: 0) == 1)
+	let chart = Design.chart(held.store, held.board)
+	#expect(chart.flows.count == 8 && chart.flows.map(\.number) == Array(1...8) && chart.flows[1].name == "More")
+}
+
+@Test func flowResetFollowsTheLinksAgain() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	#expect(Design.flow(held.store, ["drop", "1"], [:], false, project: 0) == 0)
+	#expect(Design.flow(held.store, ["reset"], [:], false, project: 0) == 0)
+	let chart = Design.chart(held.store, held.board)
+	#expect(!chart.stored && chart.flows.count == 9)
+}
+
+@Test func groupsAreNumberedInBoardOrderAndNamedAfterTheirBaseScreen() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let chart = Design.chart(held.store, held.board)
+	#expect(chart.groups.map(\.number) == Array(1...12))
+	#expect(chart.groups.first?.name == "signin" && chart.groups[1].name == "home" && chart.groups.last?.name == "orphan")
+	let home = chart.groups[1]
+	#expect(home.host == held.id["home-default"] && home.screens.count == 3)
+	#expect(chart.groups.first { $0.name == "team-person" }?.screens.count == 1)
+	#expect(Design.group(held.store, [], [:], false, project: 0) == 0)
+}
+
+@Test func groupRenameIsKeptOnTheBoard() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	#expect(Design.group(held.store, ["rename", "2", "Front", "page"], [:], false, project: 0) == 0)
+	#expect(Design.chart(held.store, held.board).groups[1].name == "Front page")
+	#expect(Design.group(held.store, ["rename", "2"], [:], false, project: 0) == 0)
+	#expect(Design.chart(held.store, held.board).groups[1].name == "home")
+	#expect(Design.group(held.store, ["rename", "99", "x"], [:], false, project: 0) == 1)
+}
+
+@Test func findMatchesScreensActionsFlowsAndGroups() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let chart = Design.chart(held.store, held.board)
+	let found = Design.find("LEAVE", chart)
+	#expect(found.flows == [2] && found.screens.count == 4 && found.actions.map(\.label) == ["Leave", "Ask for leave"] && found.groups.count == 2)
+	let dark = try #require(held.id["leave-dark"])
+	#expect(Design.find("leave dark", chart).screens == [dark])
+	#expect(Design.find("/^(guide|help)/", chart).actions.map(\.label) == ["Guide", "Help"])
+	#expect(Design.find("  ", chart).screens.isEmpty)
+	#expect(Design.seek(held.store, ["parking"], [:], false, project: 0) == 0)
+	#expect(Design.seek(held.store, ["zebra"], [:], false, project: 0) == 1)
+	#expect(Design.seek(held.store, [], [:], false, project: 0) == 2)
+}
+
 private let homeScreen = "Sources/App/HomeView.swift#HomeView"
 
 private func code(_ store: Store) {
@@ -314,6 +437,27 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 }
 
 @Suite(.serialized) struct DesignGraphTests {
+	@Test func theFlowGroupAndFindCommandsRunFromTheCli() throws {
+		let pg = clusterHome()
+		let x = Served(pg: pg)
+		defer {
+			clusterDiscard(pg)
+			try? FileManager.default.removeItem(atPath: x.root)
+		}
+		try #require(x.prepare("{}"))
+		try #require(x.must(["project", "on"]) != nil)
+		try #require(x.must(["design", "page", "https://app.test/signin", "https://app.test/home", "--board", "screens"]) != nil)
+		try #require(x.must(["design", "link", "1", "2", "--label", "Logg inn"]) != nil)
+		let listed = x.slybar(["design", "flow", "--json"])
+		#expect(listed.code == 0 && listed.out.contains("\"name\":\"Logg inn\"") && listed.out.contains("\"stored\":false"), "\(listed)")
+		#expect(x.slybar(["design", "flow", "rename", "1", "Sign", "in"]).out.contains("design: flow 1 is named Sign in"))
+		#expect(x.slybar(["design", "group", "rename", "1", "Door"]).out.contains("design: group 1 is named Door"))
+		let dumped = x.slybar(["design", "--json"])
+		#expect(dumped.out.contains("\"name\":\"Sign in\"") && dumped.out.contains("\"name\":\"Door\"") && dumped.out.contains("\"groups\":["), "\(dumped)")
+		#expect(x.slybar(["design", "find", "door"]).out.contains("\"name\":\"Door\""))
+		#expect(x.slybar(["design", "flow", "nonsense"]).code == 2)
+	}
+
 	@Test func theDesignIsImportedOnceAsScreensComponentsImagesAndFindings() throws {
 		let home = clusterHome()
 		defer { clusterDiscard(home) }

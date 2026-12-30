@@ -2542,8 +2542,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					studio.root = drawn.root
 					studio.filter = ""
 					studio.opened = 0
+					studio.lit = []
+					studio.query = ""
 				}
 				studio.joins = joins
+				studio.fill(found)
 				studio.tied = drawn.tied
 				studio.leaves.values.filter { $0.target.isFileURL }.forEach { $0.reload() }
 				studio.sketches = drawn.sketches
@@ -6120,6 +6123,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.move = { [unowned self] in self.design(["move", String($0), "--x", String(format: "%.4f", $1.x), "--y", String(format: "%.4f", $1.y)]) }
 		model.studio.relabel = { [unowned self] in self.design(["link", String($0), String($1), "--label", $2.trimmingCharacters(in: .whitespacesAndNewlines)]) { _ in self.loadDesign() } }
 		model.studio.rename = { [unowned self] in self.design(["name", String($0), $1]) { _ in self.loadDesign() } }
+		model.studio.edit = { [unowned self] in self.design($0) { _ in self.loadDesign() } }
 		model.studio.panel = { [unowned self] name, kind in
 			let given = name.isEmpty ? self.model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines) : name
 			guard !given.isEmpty else {

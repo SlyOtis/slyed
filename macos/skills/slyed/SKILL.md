@@ -410,7 +410,7 @@ Items 4 to 7 run in the tasks part and in the part-less `slyed guard` call that 
 ## Collect and judge a design
 
 ```
-slyed design [--json]                             the boards, concepts, ledger and the images of the project
+slyed design [--json]                             the boards, concepts, ledger and the images of the project; `--json` also carries `groups` and `flows`
 slyed design add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]
 slyed design shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen <symbol|name>]   a screenshot of a page through a Chromium browser, 1280 by 800 by default, onto the `screens` board; --screen ties it to that screen and stores the url as the screen's capture target
 slyed design page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]   a page the Design page runs live, on the `wireframes` board, 1280 by 800 by default; adding the same address again renames and resizes it
@@ -418,6 +418,15 @@ slyed design link <image> <image> [--label text] [--drop]   a link from one page
 slyed design board <name> [--kind wireframe|mood] [--name new]   makes the board when it is not there, sets its kind and renames it; a board is a panel of the Designer, kind `wireframe` stored as `screens` and `mood` as `inspiration`
 slyed design move <image> --x f --y f             stores the place of an image or page on its wireframe, in widths of a node, negative too, prints it and refreshes an open Designer; an unknown image is refused; writes no graph and no box revision
 slyed design name <image> <title>                 renames a screen of a board
+slyed design flow [--board name] [--json]         the numbered flows of a wireframe board, their steps, and the screens in no flow
+slyed design flow add <name> <image>... [--board name]   a flow through those images, in step order
+slyed design flow set <number|name> <image>... [--board name]   the steps of a flow
+slyed design flow rename <number|name> <new name> [--board name]
+slyed design flow drop <number|name> [--board name]
+slyed design flow reset [--board name]            drops the stored flows, so they follow the links again
+slyed design group [--board name] [--json]        the numbered groups of a wireframe board and their states
+slyed design group rename <number> [name] [--board name]   no name restores the default
+slyed design find <words|/regexp/> [--board name] [--json]   searches screen names, action names (link labels), group names and flow names; exit 1 when nothing matches
 slyed design export <board> <folder>               the board as board.json with its images/ and pages/: images, pages, links and pins
 slyed design import <folder|board.json> [--board name]   a board in that shape, checked whole before anything is stored
 slyed design comment <image> --x f --y f --w f --h f --text t [--tool box|marker]   a pin on the region, fractions of the image or page, and one frontend task carrying the comment, the target, the region and the screen; the same comment again names the task it has
@@ -441,7 +450,9 @@ A wireframe set is handed in as one folder for `slyed design import`. `board.jso
 
 On a wireframe board, kind `screens`, every image not yet tied is tied to a screen: first by its name or note against the code that draws screens, the head of the name counting (`cv-default` matches `CvScreen`); with no match, to the screen of an image that links to it and shares the first word of its name; otherwise it is a screen named as the image. `slyed design tie` moves it.
 
-The Designer page has the tabs Wireframe, Concepts and Design, and opens on Wireframe, the panel as a board: screens in columns by link depth, state screens grouped under their base, one curve per link with its label, a state's link drawn while the state is selected or hovered. A scroll or a drag on empty canvas pans, a pinch or ⌘-scroll zooms at the pointer, and the slider and the fit button zoom. A screen drags to a new place, which is saved, a drag from its handle to another screen links them, a link is relabelled or removed from its label, and a screen is renamed or removed. Design is the chosen concept's spec. A view toggle on the top bar picks grid, board, findings or code, the graph of the project's screens and components.
+A group is a base screen with its state screens. Groups are numbered by layout order, column then row, from names and links only, so dragging a screen does not renumber them; the default name is the base screen's name without `-default`, and a name given by hand is stored on the base screen. Flows are derived from the links: a hub is a group whose navigation links reach 4 or more other groups, and a flow starts from every hub and every screen with links out and none in, one for each action there, named by that action. It holds the starting screen as step 1 and the screens walked from the action until a hub or a screen already in the flow. Flows are numbered by walk distance from the entry, then by the target's group number. Once any flow is edited, the derived ones are stored with it and stop following the links until `flow reset`.
+
+The Designer page has the tabs Wireframe, Concepts and Design, and opens on Wireframe, the panel as a board: screens in columns by link depth, state screens grouped under their base, one curve per link with its label, a state's link drawn while the state is selected or hovered. A scroll or a drag on empty canvas pans, a pinch or ⌘-scroll zooms at the pointer, and the slider and the fit button zoom. A screen drags to a new place, which is saved, a drag from its handle to another screen links them, a link is relabelled or removed from its label, and a screen is renamed or removed. Each group's frame has a heading with its number, name and count of states, and a double click renames it. A legend panel on the left lists the flows, with number, name, colour, screens and steps, and the groups; its search field takes words or `/regexp/` and groups the results as Flows, Screens, Actions and Groups. A click on a flow isolates it and ⌘-click adds or removes one; the isolated flows are laid out again and fitted, with a `flow.step` badge on each screen and the action label on each curve. Design is the chosen concept's spec. A view toggle on the top bar picks grid, board, findings or code, the graph of the project's screens and components.
 
 Swift views and `.svelte`, `.vue`, `.tsx` and `.jsx` files that draw screens come from the code index. Other frameworks come from framework rules, read from the files git tracks, with Compose (`@Composable` functions in `.kt`, names ending in `Preview` left out) and Flutter (widget classes in `.dart`) built in. `~/.slyed/frameworks.json` holds the user's own, a list of `{"name", "files", "draws", "skip"}`: `files` the extensions, `draws` a regular expression whose first group is the name, `skip` an optional one on the name; one of the same name replaces the built in.
 

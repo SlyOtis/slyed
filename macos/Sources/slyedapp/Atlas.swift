@@ -1,8 +1,10 @@
+import Core
 import CoreGraphics
 import Foundation
 
 enum Atlas {
 	static let head = 0.4
+	static let crown = 0.34
 	static let gap = 0.08
 	static let small = 0.46
 	static let shape = 1.75
@@ -30,140 +32,49 @@ enum Atlas {
 		case left, right, top, bottom
 	}
 
-	static func plain(_ name: String) -> String {
-		(["png", "jpg", "jpeg", "webp", "html"].contains((name as NSString).pathExtension.lowercased()) ? (name as NSString).deletingPathExtension : name).lowercased()
-	}
-
-	static func stem(_ name: String) -> String {
-		let whole = plain(name)
-		return whole.hasSuffix("-default") ? String(whole.dropLast(8)) : whole
-	}
-
-	static func state(_ from: String, _ to: String, _ label: String) -> Bool {
-		let tail = "-" + label.lowercased()
-		let target = plain(to)
-		guard !label.isEmpty, target.hasSuffix(tail) else { return false }
-		let stem = String(target.dropLast(tail.count))
-		let source = plain(from)
-		return source == stem || source.hasPrefix(stem + "-")
-	}
-
-	static func lay(_ shots: [Shot], _ joins: [Join]) -> Sheet {
+	static func lay(_ shots: [Shot], _ joins: [Join], _ groups: [Design.Group] = []) -> Sheet {
 		var sheet = Sheet()
 		let named = Dictionary(shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		let joins = joins.filter { named[$0.from] != nil && named[$0.to] != nil }
-		var up: [Int: Int] = [:]
-		func root(_ id: Int) -> Int {
-			var at = id
-			while let next = up[at] { at = next }
-			return at
-		}
-		var moves: [(from: Int, to: Int)] = []
-		for join in joins {
-			if state(named[join.from]!.name, named[join.to]!.name, join.label) {
-				if up[join.to] == nil, root(join.from) != join.to {
-					up[join.to] = join.from
-				}
-			} else {
-				moves.append((join.from, join.to))
-			}
-		}
+		let names = named.mapValues(\.name)
+		let hops = joins.map { Design.Hop(from: $0.from, to: $0.to, label: $0.label) }
+		let top = groups.isEmpty ? 0 : crown
 		var members: [Int: [Int]] = [:]
-		for shot in shots { members[root(shot.id), default: []].append(shot.id) }
-		var links = moves.map { (from: root($0.from), to: root($0.to)) }.filter { $0.from != $0.to }
-		let busy = Set(links.flatMap { [$0.from, $0.to] })
-		func weight(_ id: Int) -> (Int, Int, Int) {
-			(busy.contains(id) ? 1 : 0, members[id]?.count ?? 0, plain(named[id]!.name).hasSuffix("-default") ? 1 : 0)
+		for group in groups {
+			let held = group.screens.filter { named[$0] != nil }
+			if let host = held.first { members[host] = held }
 		}
-		let stems = members.keys.map { (id: $0, stem: stem(named[$0]!.name), weight: weight($0)) }
-		var into: [Int: Int] = [:]
-		for one in stems where !busy.contains(one.id) {
-			let hosts = stems.filter { $0.id != one.id && (one.stem.hasPrefix($0.stem + "-") || ($0.stem == one.stem && $0.weight > one.weight)) }
-			into[one.id] = hosts.max { ($0.stem.count, $0.weight.0, $0.weight.1, $1.id) < ($1.stem.count, $1.weight.0, $1.weight.1, $0.id) }?.id
-		}
-		for id in into.keys.sorted() {
-			var host = into[id]!
-			while let next = into[host] { host = next }
-			members[host, default: []] += members[id] ?? []
-			members[id] = nil
-		}
+		let grouped = Set(members.values.flatMap { $0 })
+		members.merge(Design.members(shots.map(\.id).filter { !grouped.contains($0) }, names.filter { !grouped.contains($0.key) }, hops)) { held, _ in held }
 		for (host, held) in members {
 			for id in held where id != host {
-				let own = plain(named[id]!.name)
-				let lead = stem(named[host]!.name) + "-"
+				let own = Design.plain(named[id]!.name)
+				let lead = Design.base(named[host]!.name) + "-"
 				sheet.words[id] = own.hasPrefix(lead) ? String(own.dropFirst(lead.count)) : own
 			}
 		}
-		links = links.filter { members[$0.from] != nil && members[$0.to] != nil }
-
-		func title(_ id: Int) -> String { plain(named[id]!.name) }
-		var below: [Int: [Int]] = [:]
-		var above: [Int: [Int]] = [:]
-		for link in links where !(below[link.from]?.contains(link.to) ?? false) {
-			below[link.from, default: []].append(link.to)
-			above[link.to, default: []].append(link.from)
-		}
-		func reach(_ id: Int) -> Int {
-			var seen: Set<Int> = [id]
-			var queue = [id]
-			while let next = queue.popLast() {
-				for child in below[next] ?? [] where seen.insert(child).inserted { queue.append(child) }
-			}
-			return seen.count
-		}
-		let joined = members.keys.filter { below[$0] != nil || above[$0] != nil }.sorted { title($0) < title($1) }
-		let seeds = joined.filter { above[$0] == nil }.map { ($0, reach($0)) }.sorted { $0.1 > $1.1 }.map(\.0) + joined
-		var depth: [Int: Int] = [:]
-		var flow: [Int: Int] = [:]
-		for (rank, seed) in seeds.enumerated() where depth[seed] == nil {
-			depth[seed] = 0
-			flow[seed] = rank
-			var queue = [seed]
-			var at = 0
-			while at < queue.count {
-				for child in below[queue[at]] ?? [] where depth[child] == nil {
-					depth[child] = depth[queue[at], default: 0] + 1
-					flow[child] = rank
-					queue.append(child)
-				}
-				at += 1
-			}
-		}
-		let last = (depth.values.max() ?? -1) + 1
-		for id in members.keys where depth[id] == nil { depth[id] = last }
+		let columns = Design.columns(members, names, hops)
+		func title(_ id: Int) -> String { Design.plain(named[id]!.name) }
 
 		var blocks: [Int: (size: CGSize, spots: [Int: CGRect])] = [:]
 		for (host, held) in members {
 			func ratio(_ id: Int) -> CGFloat { CGFloat(named[id]!.height) / CGFloat(max(named[id]!.width, 1)) }
-			var spots: [Int: CGRect] = [host: CGRect(x: 0, y: head, width: 1, height: ratio(host))]
+			var spots: [Int: CGRect] = [host: CGRect(x: 0, y: top + head, width: 1, height: ratio(host))]
 			let states = held.filter { $0 != host }.sorted { title($0) < title($1) }
 			let across = max(2, (states.count + 1) / 2)
-			var top = head + ratio(host) + gap + head
+			var line = top + head + ratio(host) + gap + head
 			var wide: CGFloat = 1
 			for start in stride(from: 0, to: states.count, by: across) {
 				let row = states[start..<min(start + across, states.count)]
 				var tall: CGFloat = 0
 				for (column, id) in row.enumerated() {
-					let spot = CGRect(x: CGFloat(column) * (small + gap), y: top, width: small, height: small * ratio(id))
+					let spot = CGRect(x: CGFloat(column) * (small + gap), y: line, width: small, height: small * ratio(id))
 					spots[id] = spot
 					tall = max(tall, spot.height)
 					wide = max(wide, spot.maxX)
 				}
-				top += tall + head
+				line += tall + head
 			}
 			blocks[host] = (CGSize(width: wide, height: spots.values.map(\.maxY).max() ?? 1), spots)
-		}
-
-		var columns: [[Int]] = []
-		var order: [Int: Int] = [:]
-		for level in Set(depth.filter { members[$0.key] != nil }.values).sorted() {
-			func mean(_ id: Int) -> Double {
-				let parents = (above[id] ?? []).compactMap { order[$0] }
-				return parents.isEmpty ? Double.greatestFiniteMagnitude : Double(parents.reduce(0, +)) / Double(parents.count)
-			}
-			let column = members.keys.filter { depth[$0] == level }.map { (id: $0, flow: flow[$0] ?? seeds.count, mean: mean($0), title: title($0)) }.sorted { ($0.flow, $0.mean, $0.title, $0.id) < ($1.flow, $1.mean, $1.title, $1.id) }.map(\.id)
-			for (at, id) in column.enumerated() { order[id] = at }
-			columns.append(column)
 		}
 
 		let between: CGFloat = 0.3
@@ -210,7 +121,7 @@ enum Atlas {
 			let origin = best.at[host] ?? .zero
 			for (id, spot) in block.spots { sheet.spots[id] = spot.offsetBy(dx: origin.x, dy: origin.y) }
 		}
-		sheet.families = members.filter { $0.value.count > 1 }.sorted { $0.key < $1.key }.map { family -> [Int] in [family.key] + family.value.filter { $0 != family.key } }
+		sheet.families = members.sorted { $0.key < $1.key }.map(\.value)
 		return sheet
 	}
 

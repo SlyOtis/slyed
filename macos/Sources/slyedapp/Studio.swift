@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 final class Studio: ObservableObject {
@@ -30,6 +31,12 @@ final class Studio: ObservableObject {
 	@Published var live = false
 	@Published var tied: [Int: Tie] = [:]
 	@Published var filter = ""
+	@Published var flows: [Int: [Design.Flow]] = [:]
+	@Published var groups: [Int: [Design.Group]] = [:]
+	@Published var lit: Set<Int> = []
+	@Published var query = ""
+	@Published var folded = false
+	var edit: ([String]) -> Void = { _ in }
 	let lens = Lens()
 	var leaves: [Int: Leaf] = [:]
 	var page: () -> Void = {}
@@ -59,6 +66,55 @@ final class Studio: ObservableObject {
 		return shots.filter { shot in shot.board == board && words.allSatisfy { shot.name.lowercased().contains($0) || (tied[shot.id]?.name.lowercased().contains($0) ?? false) } }
 	}
 
+	var routes: [Design.Flow] {
+		flows[board] ?? []
+	}
+
+	var clusters: [Design.Group] {
+		groups[board] ?? []
+	}
+
+	var chart: Design.Chart {
+		let held = shots.filter { $0.board == board }
+		let names = Dictionary(held.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+		return Design.Chart(names: names, hops: joins.filter { names[$0.from] != nil }.map { Design.Hop(from: $0.from, to: $0.to, label: $0.label) }, groups: clusters, flows: routes)
+	}
+
+	var isolated: [Design.Flow] {
+		guard !lit.isEmpty else { return [] }
+		var out = routes.filter { lit.contains($0.number) }
+		if lit.contains(0) {
+			let rest = chart.rest
+			out.append(Design.Flow(number: 0, name: "No flow", steps: rest, states: [], mark: rest.first ?? 0))
+		}
+		return out
+	}
+
+	func isolate(_ number: Int, _ add: Bool) {
+		if !add {
+			lit = [number]
+		} else if lit.contains(number) {
+			lit.remove(number)
+		} else {
+			lit.insert(number)
+		}
+		at = -1
+	}
+
+	func change(_ args: [String]) {
+		guard let mood else { return }
+		edit(args + ["--board", mood.name])
+	}
+
+	func fill(_ found: [String: Any]?) {
+		func ints(_ value: Any?) -> [Int] { value as? [Int] ?? [] }
+		let held = found?["flows"] as? [[String: Any]] ?? []
+		flows = Dictionary(grouping: held) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Flow(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", steps: ints($0["steps"]), states: $0["states"] as? [[Int]] ?? [], mark: $0["mark"] as? Int ?? 0) }.sorted { $0.number < $1.number } }
+		let grouped = found?["groups"] as? [[String: Any]] ?? []
+		groups = Dictionary(grouping: grouped) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Group(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", screens: ints($0["screens"])) }.sorted { $0.number < $1.number } }
+		lit = lit.filter { $0 == 0 || $0 <= routes.count }
+	}
+
 	func place(_ id: Int, _ spot: CGPoint) {
 		guard let at = shots.firstIndex(where: { $0.id == id }) else { return }
 		shots[at].place = spot
@@ -74,6 +130,8 @@ final class Studio: ObservableObject {
 	func pick(_ mood: Mood) {
 		board = mood.id
 		at = -1
+		lit = []
+		query = ""
 		picked = []
 		opened = 0
 		if !["grid", "flow", "findings"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
@@ -84,7 +142,10 @@ final class Studio: ObservableObject {
 	}
 
 	func wireframe() {
-		if mood?.kind != "screens", let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) ?? boards.first(where: { $0.kind == "screens" }) { board = wire.id }
+		if mood?.kind != "screens", let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) ?? boards.first(where: { $0.kind == "screens" }) {
+			board = wire.id
+			lit = []
+		}
 		part = "flow"
 		at = -1
 		picked = []

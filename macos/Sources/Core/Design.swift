@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum Design {
-	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
+	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
 	static let takes = ["palette", "type", "layout", "motion", "components"]
 	static let statuses = ["resolved", "present", "partial", "unverified"]
 	static let screens = "screens"
@@ -648,7 +648,10 @@ public enum Design {
 			["id": row.int(0), "name": row.text(1), "chosen": row.int(2) == 1, "palette": row.text(3).split(separator: ",").map(String.init), "spec": spec(store, Tasks.project, row.text(1)) ?? [:],
 				"images": store.rows("SELECT CAST(target AS INTEGER), path FROM links WHERE project_id = ? AND source_kind = 'concept' AND source_id = ? AND rel = 'takes' AND target_kind = 'image' ORDER BY CAST(target AS INTEGER)", [Tasks.project, row.int(0)]).map { ["image": $0.int(0), "takes": $0.text(1).split(separator: ",").map(String.init)] as Json }]
 		}
-		return ["store": Index.database, "boards": boards, "images": images, "concepts": concepts, "links": links(store), "ledger": entries(store, nil).filter { $0["kind"] as? String != "image" }]
+		let charts = boards.filter { $0["kind"] as? String == screens }.compactMap { $0["id"] as? Int }.map { (id: $0, chart: chart(store, $0)) }
+		let groups = charts.flatMap { held in held.chart.groups.map { json($0).merging(["board": held.id]) { $1 } } }
+		let flows = charts.flatMap { held in held.chart.flows.map { json($0).merging(["board": held.id]) { $1 } } }
+		return ["store": Index.database, "boards": boards, "images": images, "concepts": concepts, "links": links(store), "groups": groups, "flows": flows, "ledger": entries(store, nil).filter { $0["kind"] as? String != "image" }]
 	}
 
 	static func entries(_ store: Store, _ kind: String?) -> [Json] {
@@ -1206,6 +1209,15 @@ public enum Design {
 		case "link":
 			guard words.count == 2, let from = Int(words[0]), let to = Int(words[1]) else { return Base.fail(usage, 2) }
 			return link(store, from, to, named["label"] ?? "", named["drop"] != nil)
+		case "flow":
+			let code = flow(store, words, named, piped)
+			if code == 0, !words.isEmpty { Base.notify("design", Tasks.main) }
+			return code
+		case "group":
+			let code = group(store, words, named, piped)
+			if code == 0, !words.isEmpty { Base.notify("design", Tasks.main) }
+			return code
+		case "find": return seek(store, words, named, piped)
 		case "export":
 			guard words.count == 2 else { return Base.fail(usage, 2) }
 			return export(store, words[0], words[1])
