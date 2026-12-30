@@ -574,7 +574,7 @@ struct Shell: View {
 						Icon(name: "shippingbox", on: model.kitOpen, tip: "Project: its tasks, agents, skills and memory") { model.openKit() }
 						Icon(name: "brain", on: model.memoryOpen, tip: "Memory: browse, search, sort, align and clean every record by repo and session, ⌘8" + (model.drafted > 0 ? "; \(model.drafted) drafts of this repo wait for accept or reject" : "")) { model.openMemory() }
 							.overlay(alignment: .topTrailing) { Tally(count: model.drafted) }
-						Icon(name: "paintpalette", on: model.screen == "design", tip: "Designer: inspiration boards, the app's screenshots and their findings, concepts compared and the spec agents read, ⌘7") { model.openDesign() }
+						Icon(name: "paintpalette", on: model.screen == "design", tip: "Designer: inspiration boards, the app's screenshots and their findings, concepts compared and the spec agents read, ⌘7") { model.openDesign("") }
 							.overlay(alignment: .topTrailing) { Tally(count: model.unseen["design"] ?? 0) }
 						Icon(name: "binoculars", on: model.screen == "scout", tip: "Inspiration: the top posts of the AI subreddits and the rising GitHub repos, searchable, with their growth, ⌘5") { model.openScout() }
 							.overlay(alignment: .topTrailing) { Tally(count: model.unseen["scout"] ?? 0) }

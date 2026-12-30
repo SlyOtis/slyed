@@ -106,3 +106,20 @@ private func png() throws -> Data {
 	let shown = x.slybar(["design", "--json"])
 	#expect(shown.out.contains("\"task\":1") && shown.out.contains("\"links\":[]"), "\(shown)")
 }
+
+@Test func aFrameworkRuleFindsWhatDrawsAScreenAndWhatItIsBuiltFrom() throws {
+	let root = NSTemporaryDirectory() + "slyed-frameworks-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	try FileManager.default.createDirectory(atPath: root + "/ui", withIntermediateDirectories: true)
+	try "package ui\n\n@Composable\nfun AbsenceScreen(model: Model) {\n\tAbsenceRow(model.first)\n}\n\n@Composable\nprivate fun AbsenceRow(item: Item) {\n\tText(item.name)\n}\n\n@Preview\n@Composable\nfun AbsencePreview() {\n\tAbsenceScreen(Model())\n}\n".write(toFile: root + "/ui/AbsenceScreen.kt", atomically: true, encoding: .utf8)
+	_ = Base.run("/usr/bin/git", ["init", "-q"], dir: root)
+	_ = Base.run("/usr/bin/git", ["add", "."], dir: root)
+	let found = Design.framed(root, Design.frameworks(Design.frameworksBuiltin, #"[{"name": "own", "files": ["kt"], "draws": "fun (Nothing)\\("}]"#))
+	#expect(found.parts.map(\.id) == ["ui/AbsenceScreen.kt#AbsenceScreen", "ui/AbsenceScreen.kt#AbsenceRow"])
+	#expect(found.parts.first?.line == 4)
+	#expect(found.ties.map { $0.from + ">" + $0.to } == ["r:ui/AbsenceScreen.kt#AbsenceScreen>r:ui/AbsenceScreen.kt#AbsenceRow"])
+	#expect(Design.match(found.parts, "absence-dark", "")?.name == "AbsenceScreen")
+	let short = [Design.Part(key: "a", name: "CvScreen", path: "Cv.kt", line: 1, symbol: false), Design.Part(key: "b", name: "MoreScreen", path: "More.kt", line: 1, symbol: false)]
+	#expect(Design.match(short, "cv-default", "")?.name == "CvScreen")
+	#expect(Design.match(short, "hours-week", "") == nil)
+}

@@ -438,7 +438,7 @@ final class Model: ObservableObject {
 	var addLine: () -> Void = {}
 	var judgeLine: (String) -> Void = { _ in }
 	let studio = Studio()
-	var openDesign: () -> Void = {}
+	var openDesign: (String) -> Void = { _ in }
 	var stepDesign: (Bool) -> Void = { _ in }
 	var judgeDesign: (String) -> Void = { _ in }
 	var urlDesign: () -> Void = {}

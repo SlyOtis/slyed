@@ -3,7 +3,11 @@ import SwiftUI
 
 final class Plates {
 	static let shared = Plates()
-	let held = NSCache<NSString, NSImage>()
+	let held: NSCache<NSString, NSImage> = {
+		let cache = NSCache<NSString, NSImage>()
+		cache.totalCostLimit = 512 << 20
+		return cache
+	}()
 	let queue = DispatchQueue(label: "no.slytech.slyed.plates", qos: .userInitiated, attributes: .concurrent)
 	let remote: OperationQueue = {
 		let line = OperationQueue()
@@ -19,7 +23,7 @@ final class Plates {
 		}
 		let work = {
 			let image = load()
-			if let image { self.held.setObject(image, forKey: key as NSString) }
+			if let image { self.held.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height) * 4) }
 			DispatchQueue.main.async { done(image) }
 		}
 		if far {

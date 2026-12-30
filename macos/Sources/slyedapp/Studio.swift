@@ -29,10 +29,15 @@ final class Studio: ObservableObject {
 	@Published var tool = "box"
 	@Published var live = false
 	@Published var linking = 0
+	@Published var tied: [Int: Tie] = [:]
+	@Published var filter = ""
 	var leaves: [Int: Leaf] = [:]
 	var page: () -> Void = {}
 	var join: (Int, Int, Bool) -> Void = { _, _, _ in }
+	var move: (Int, CGPoint) -> Void = { _, _ in }
+	var panel: (String, String) -> Void = { _, _ in }
 	var root = ""
+	var dir = ""
 	var load: () -> Void = {}
 	var add: ([String]) -> Void = { _ in }
 	var drop: ([NSItemProvider]) -> Void = { _ in }
@@ -48,7 +53,23 @@ final class Studio: ObservableObject {
 	var capture: (Sketch) -> Void = { _ in }
 
 	var shown: [Shot] {
-		shots.filter { $0.board == board }
+		let words = filter.lowercased().split(separator: " ")
+		return shots.filter { shot in shot.board == board && words.allSatisfy { shot.name.lowercased().contains($0) || (tied[shot.id]?.name.lowercased().contains($0) ?? false) } }
+	}
+
+	func place(_ id: Int, _ spot: CGPoint) {
+		guard let at = shots.firstIndex(where: { $0.id == id }) else { return }
+		shots[at].place = spot
+		move(id, spot)
+	}
+
+	func pick(_ mood: Mood) {
+		board = mood.id
+		at = -1
+		picked = []
+		linking = 0
+		opened = 0
+		if ["grid", "flow"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
 	}
 
 	var pins: [Pin] {
@@ -78,6 +99,10 @@ final class Studio: ObservableObject {
 		held.live = live
 		leaves[shot.id] = held
 		return held
+	}
+
+	func home(_ root: String) -> String {
+		dir.isEmpty ? root : dir
 	}
 
 	func slot(_ id: String) -> String {
@@ -136,7 +161,7 @@ final class Studio: ObservableObject {
 		return out
 	}
 
-	static func read(_ dir: String, _ shots: [Shot], _ boards: [Mood]) -> (root: String, sketches: [Sketch], strands: [(String, String)], laid: [String: CGPoint], captured: [String: [Capture]], hint: String) {
+	static func read(_ dir: String, _ shots: [Shot], _ boards: [Mood]) -> (root: String, sketches: [Sketch], strands: [(String, String)], laid: [String: CGPoint], captured: [String: [Capture]], hint: String, tied: [Int: Tie]) {
 		let first = String(decoding: git(dir, ["worktree", "list", "--porcelain"]).out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
 		let root = first.hasPrefix("worktree ") ? String(first.dropFirst(9)) : dir
 		let store = library()
@@ -208,6 +233,12 @@ final class Studio: ObservableObject {
 		}
 		let all = parts + unmatched + ink
 		let hint = project == nil && shots.isEmpty ? "Nothing to draw: slyed index builds the code index, slyed design shot <url|file.html> adds the first screenshot" : project == nil ? "No code index of this project: slyed index builds it" : shots.isEmpty ? "No screenshot: slyed design shot <url|file.html> captures a screen" : ""
-		return (root, all, ties, lay(all, ties), captured, hint)
+		var code: [Int: Tie] = [:]
+		for (screen, tree) in linked where !(tree["path"] as? String ?? "").isEmpty {
+			for image in tree["shows"] as? [Int] ?? [] {
+				code[image] = Tie(screen: screen, name: tree["name"] as? String ?? screen, path: tree["path"] as? String ?? "", line: tree["line"] as? Int ?? 0)
+			}
+		}
+		return (root, all, ties, lay(all, ties), captured, hint, code)
 	}
 }

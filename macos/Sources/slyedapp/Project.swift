@@ -19,6 +19,9 @@ struct Project: View {
 				}
 			}
 			Spacer(minLength: 2)
+			if on || over {
+				Icon(name: "paintpalette", on: model.screen == "design" && model.studio.home(model.root) == path, tip: "Designer: the wireframe of screens of " + model.label(path)) { model.openDesign(path) }
+			}
 			if on {
 				Icon(name: model.tucked ? "chevron.down" : "chevron.up", tip: model.tucked ? "Expand: show the files of this project" : "Collapse: hide the files of this project") { model.tucked.toggle() }
 				More(model: model, path: path, dir: true, top: true)

@@ -1459,6 +1459,10 @@ public final class Store {
 		""",
 		"""
 		ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT '';
+		""",
+		"""
+		ALTER TABLE design_images ADD COLUMN x REAL;
+		ALTER TABLE design_images ADD COLUMN y REAL;
 		"""
 	]
 
@@ -2709,6 +2713,10 @@ public final class Store {
 		""",
 		"""
 		ALTER TABLE tasks ADD COLUMN priority text NOT NULL DEFAULT ''
+		""",
+		"""
+		ALTER TABLE design_images ADD COLUMN x double precision;
+		ALTER TABLE design_images ADD COLUMN y double precision
 		"""
 	]
 

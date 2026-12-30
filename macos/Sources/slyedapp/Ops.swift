@@ -21,7 +21,7 @@ struct Ops: View {
 				}
 			}
 			Button(model.screen == "changelog" ? "Close Changelog" : "Generate Changelog") { model.openChangelog() }
-			Button(model.screen == "design" ? "Close Designer" : "Designer") { model.openDesign() }
+			Button(model.screen == "design" && model.studio.home(model.root) == path ? "Close Designer" : "Designer") { model.openDesign(path) }
 			Button(model.screen == "scout" ? "Close Inspiration" : "Inspiration") { model.openScout() }
 			Button(model.screen == "project" ? "Close Project Settings" : "Project Settings") { model.openProject() }
 			Button(model.screen == "git" ? "Close Git" : "Git") { model.openGit() }

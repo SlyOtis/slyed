@@ -134,7 +134,9 @@ extension Design {
 			try? FileManager.default.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 			guard FileManager.default.createFile(atPath: target, contents: data) else { return Base.fail("design: could not write \(target)") }
 		}
+		let fresh = store.rows("SELECT 1 FROM design_boards WHERE project_id = ? AND name = ?", [Tasks.project, name]).isEmpty
 		let onto = board(store, name)
+		if fresh, !joined.isEmpty || !pages.isEmpty { store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [screens, onto.id]) }
 		var ids: [String: Int] = [:]
 		for (one, found) in zip(images, held) {
 			guard let kept = hold(store, onto, found, name, one["note"] as? String ?? "", [:]) else { return Base.fail("design: image \(key(one)) could not be stored") }

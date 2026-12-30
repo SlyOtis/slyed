@@ -25,8 +25,8 @@ struct DesignSection: View {
 		let current = at == studio.at
 		let held = studio.current?.takes[shot.id] != nil
 		return VStack(alignment: .leading, spacing: 3) {
-			Plate(db: studio.store, id: shot.id)
-				.frame(height: studio.zoom * 0.75)
+			Plate(db: studio.store, id: shot.id, side: Plate.side(shot, studio.zoom * 1.5))
+				.aspectRatio(Double(max(shot.width, 1)) / Double(max(shot.height, 1)), contentMode: .fit)
 				.frame(maxWidth: .infinity)
 				.clipped()
 				.clipShape(RoundedRectangle(cornerRadius: Ink.row))
@@ -84,7 +84,7 @@ struct DesignSection: View {
 				if studio.shown.isEmpty {
 					Text("No image on this board. Drop images or urls here, paste one, pick files, or let an agent run slyed design add.").font(.system(size: 12)).foregroundStyle(Ink.dim).frame(maxWidth: .infinity, alignment: .leading)
 				}
-				LazyVGrid(columns: [GridItem(.adaptive(minimum: studio.zoom, maximum: studio.zoom * 2), spacing: 8)], alignment: .leading, spacing: 8) {
+				LazyVGrid(columns: [GridItem(.adaptive(minimum: studio.zoom, maximum: studio.zoom * 2), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
 					ForEach(Array(studio.shown.enumerated()), id: \.element.id) { at, shot in
 						cell(at, shot).id(at)
 					}
@@ -140,6 +140,17 @@ struct DesignSection: View {
 			}, including: studio.live ? .subviews : .all)
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
+		.overlay(alignment: .bottomLeading) {
+			HStack(spacing: 4) {
+				ForEach(studio.joins.filter { $0.to == studio.opened }, id: \.from) { join in
+					chip("← " + (studio.shots.first { $0.id == join.from }?.name ?? String(join.from)), false) { step(join.from) }
+				}
+				ForEach(studio.joins.filter { $0.from == studio.opened }, id: \.to) { join in
+					chip((join.label.isEmpty ? studio.shots.first { $0.id == join.to }?.name ?? String(join.to) : join.label) + " →", true) { step(join.to) }
+				}
+			}
+			.padding(2)
+		}
 		.overlay(alignment: .topTrailing) {
 			HStack(spacing: 2) {
 				Icon(name: "rectangle.dashed", on: !studio.live && studio.tool == "box", tip: "Select a region and comment on it") { mark("box", shot) }
@@ -161,6 +172,12 @@ struct DesignSection: View {
 		.onChange(of: studio.opened) { studio.live = false }
 	}
 
+	func step(_ image: Int) {
+		studio.opened = image
+		studio.region = nil
+		studio.at = studio.shown.firstIndex { $0.id == image } ?? studio.at
+	}
+
 	func mark(_ tool: String, _ shot: Shot?) {
 		if studio.live, let shot { studio.leaf(shot, false)?.settle() }
 		studio.live = false
@@ -171,13 +188,29 @@ struct DesignSection: View {
 		ScrollView(.horizontal) {
 			HStack(spacing: 4) {
 				ForEach(studio.boards) { board in
-					chip(board.name, board.id == studio.board) {
-						studio.board = board.id
-						studio.at = -1
-						studio.picked = []
-						studio.linking = 0
+					HStack(spacing: 3) {
+						Image(systemName: board.kind == "screens" ? "rectangle.connected.to.line.below" : "photo.on.rectangle").font(.system(size: 9)).foregroundStyle(Ink.dim)
+						chip(board.name, board.id == studio.board) { studio.pick(board) }
+					}
+					.tip((board.kind == "screens" ? "Wireframe" : "Mood board") + " panel, \(board.images) images")
+					.contextMenu {
+						Button("Make It a Wireframe") { studio.panel(board.name, "wireframe") }.disabled(board.kind == "screens")
+						Button("Make It a Mood Board") { studio.panel(board.name, "mood") }.disabled(board.kind != "screens")
 					}
 				}
+				Menu {
+					Button("New Wireframe Named by the Field") { studio.panel("", "wireframe") }
+					Button("New Mood Board Named by the Field") { studio.panel("", "mood") }
+				} label: {
+					Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.dim)
+				}
+				.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand).tip("A new panel, named by the field")
+				TextField("Filter", text: $studio.filter).onSubmit {
+					if let first = studio.shown.first { step(first.id) }
+				}
+				.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: 120)
+					.padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.well))
+					.tip("Show only the images whose name or screen holds these words; return opens the first")
 			}
 		}
 		.scrollIndicators(.hidden)
@@ -363,7 +396,7 @@ struct DesignSection: View {
 		GeometryReader { box in
 		ZStack(alignment: .bottomTrailing) {
 			VStack(alignment: .leading, spacing: 6) {
-			if studio.boards.count > 1, ["grid", "flow", "findings"].contains(studio.part), studio.opened == 0 {
+			if ["grid", "flow"].contains(studio.part) || (studio.part == "findings" && studio.opened == 0) {
 				boards
 			}
 			Group {
@@ -374,7 +407,7 @@ struct DesignSection: View {
 				case "grid":
 					if studio.opened > 0 { large } else { grid }
 				case "flow":
-					if studio.opened > 0 { large } else { Flow(studio: studio) }
+					if studio.opened > 0 { large } else { Flow(model: model, studio: studio) }
 				default:
 					Outline(model: model, studio: studio, sight: sight)
 						.onDrop(of: [.fileURL, .url, .image], isTargeted: nil) { providers in

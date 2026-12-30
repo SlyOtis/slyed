@@ -406,12 +406,14 @@ slyed design add <file|url>... [--board name] [--note text] [--source where] [--
 slyed design shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen <symbol|name>]   a screenshot of a page through a Chromium browser, 1280 by 800 by default, onto the `screens` board; --screen ties it to that screen and stores the url as the screen's capture target
 slyed design page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]   a page the Design page runs live, on the `wireframes` board, 1280 by 800 by default; adding the same address again renames and resizes it
 slyed design link <image> <image> [--label text] [--drop]   a link from one page or image of a board to another, labelled with what leads there
+slyed design board <name> [--kind wireframe|mood] [--name new]   makes the board when it is not there, sets its kind and renames it; a board is a panel of the Designer, kind `wireframe` stored as `screens` and `mood` as `inspiration`
+slyed design move <image> --x f --y f             stores the place of an image or page on its wireframe, in widths of a node; writes no graph and no box revision
 slyed design export <board> <folder>               the board as board.json with its images/ and pages/: images, pages, links and pins
 slyed design import <folder|board.json> [--board name]   a board in that shape, checked whole before anything is stored
 slyed design comment <image> --x f --y f --w f --h f --text t [--tool box|marker]   a pin on the region, fractions of the image or page, and one frontend task carrying the comment, the target, the region and the screen; the same comment again names the task it has
 slyed design tie <image> <screen>                  moves the stored match of an image to another screen
 slyed design capture <task>                        for a frontend task that holds no image: captures the screens its changed files draw, when none of them has an image newer than the task's start; a screen with no capture target is written to the task as the section `Screens without a capture target`
-slyed design graph [--json]                        the screens with their components, newest image and revision count
+slyed design graph [--json]                        the screens with their components, newest image and revision count; `--json` also carries `line` and `shows`, the ids of the screen's images, per screen
 slyed design finding <pin> | --n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]
 slyed design finding import <report.json> [--image id]
 slyed design fix [<number>...] [--board name]      the findings to fix: those named, or every one present or partial; exit 1 when none
@@ -425,11 +427,15 @@ slyed design ledger check                          exit 1 for an entry with no s
 slyed design rules [import <file.csv|file.json>|search <word>... [--limit n]|check]   the rule catalogue; `check` exits 1 when a rule is malformed
 ```
 
-A wireframe set is handed in as one folder for `slyed design import`. `board.json` holds `board`, `images` (`key`, `name`, `file`, `note`), `pages` (`key`, `name`, `url` or `file`, `note`, `width`, `height`), `links` (`from`, `to`, `label`, naming keys) and `pins` (`on` a key, `x`, `y`, `w`, `h`, `text`, `status`, `tool`); a `key` left out is the `name`. A page `file` lies under `pages/` of the folder, and that directory is copied beside the store, so a page takes only what it holds there.
+A wireframe set is handed in as one folder for `slyed design import`. `board.json` holds `board`, `images` (`key`, `name`, `file`, `note`), `pages` (`key`, `name`, `url` or `file`, `note`, `width`, `height`), `links` (`from`, `to`, `label`, naming keys) and `pins` (`on` a key, `x`, `y`, `w`, `h`, `text`, `status`, `tool`); a `key` left out is the `name`. A page `file` lies under `pages/` of the folder, and that directory is copied beside the store, so a page takes only what it holds there. A board that is new to `import` and holds links or pages is made a wireframe, kind `screens`.
+
+On a wireframe board, kind `screens`, every image not yet tied is tied to a screen: first by its name or note against the code that draws screens, the head of the name counting (`cv-default` matches `CvScreen`); with no match, to the screen of an image that links to it and shares the first word of its name; otherwise it is a screen named as the image. `slyed design tie` moves it.
+
+Swift views and `.svelte`, `.vue`, `.tsx` and `.jsx` files that draw screens come from the code index. Other frameworks come from framework rules, read from the files git tracks, with Compose (`@Composable` functions in `.kt`, names ending in `Preview` left out) and Flutter (widget classes in `.dart`) built in. `~/.slyed/frameworks.json` holds the user's own, a list of `{"name", "files", "draws", "skip"}`: `files` the extensions, `draws` a regular expression whose first group is the name, `skip` an optional one on the name; one of the same name replaces the built in.
 
 Every design command is refused with exit 3 while the designer is off for the project; `slyed project on design` turns it on.
 
-Every command that changes the design also writes the graph: screen, component, image, board and finding nodes, with the edges `shows`, `built from`, `drawn by`, `on` and `produced`. The design box follows the chosen concept, the captures and the findings as a new revision, by `user` when the change comes from Slyed, which marks the frontend tasks in `doing` or `review` `stale since` it and messages their session; the design box governs the frontend tasks. `capture` runs when a frontend task turns `done` and the designer is on.
+Every command that changes the design also writes the graph: screen, component, image, board and finding nodes, with the edges `shows`, `built from`, `drawn by`, `on` and `produced`. The design box also holds one line per link, `link <board> <from> leads to <to>: <label>`, so adding or dropping a link makes a box revision. The design box follows the chosen concept, the captures and the findings as a new revision, by `user` when the change comes from Slyed, which marks the frontend tasks in `doing` or `review` `stale since` it and messages their session; the design box governs the frontend tasks. `capture` runs when a frontend task turns `done` and the designer is on.
 
 ## Keep long output out of the context
 

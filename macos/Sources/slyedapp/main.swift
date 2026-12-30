@@ -224,8 +224,10 @@ func projectRoot(_ path: String) -> String {
 	return top.isEmpty ? dir : top
 }
 
-func plate(_ id: Int, _ full: Bool) -> NSImage? {
-	library()?.rows(full ? "SELECT image FROM design_images WHERE id = ?" : "SELECT thumb FROM design_images WHERE id = ?", [id]).first.flatMap { NSImage(data: $0.data(0)) }
+func plate(_ id: Int, _ full: Bool, _ side: Int = 0) -> NSImage? {
+	guard let data = library()?.rows(full || side > 0 ? "SELECT image FROM design_images WHERE id = ?" : "SELECT thumb FROM design_images WHERE id = ?", [id]).first?.data(0) else { return nil }
+	guard side > 0, !full else { return NSImage(data: data) }
+	return CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) }.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
 }
 
 if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "default" {

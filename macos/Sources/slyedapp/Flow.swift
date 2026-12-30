@@ -3,9 +3,13 @@ import SwiftUI
 import Chrome
 
 struct Flow: View {
+	@ObservedObject var model: Model
 	@ObservedObject var studio: Studio
+	@State private var held = 0
+	@State private var pulled = CGSize.zero
 
 	var nodes: [Shot] {
+		if studio.mood?.kind == "screens" { return studio.shown }
 		let joined = Set(studio.joins.flatMap { [$0.from, $0.to] })
 		return studio.shown.filter { !$0.page.isEmpty || joined.contains($0.id) }
 	}
@@ -35,6 +39,12 @@ struct Flow: View {
 			let top = bottom[column, default: 8]
 			out[shot.id] = CGRect(x: 8 + Double(column) * (wide + 90), y: top, width: wide, height: tall)
 			bottom[column] = top + tall + 40
+		}
+		for shot in shots {
+			guard var spot = out[shot.id] else { continue }
+			if let place = shot.place { spot.origin = CGPoint(x: place.x * wide, y: place.y * wide) }
+			if shot.id == held { spot.origin = CGPoint(x: max(0, spot.minX + pulled.width), y: max(0, spot.minY + pulled.height)) }
+			out[shot.id] = spot
 		}
 		return out
 	}
@@ -80,6 +90,11 @@ struct Flow: View {
 				Image(systemName: shot.page.isEmpty ? "photo" : "globe").font(.system(size: 10)).foregroundStyle(Ink.dim)
 				Text(shot.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
 				Spacer(minLength: 2)
+				if let tie = studio.tied[shot.id] {
+					Text(tie.name).font(.system(size: 9.5, design: .monospaced)).foregroundStyle(Ink.accent).lineLimit(1)
+						.contentShape(Rectangle()).cursor(.pointingHand).onTapGesture { model.jump(studio.root + "/" + tie.path, tie.line > 0 ? tie.line : nil) }
+						.tip("Drawn by \(tie.name) in \(tie.path)")
+				}
 				if !shot.pins.isEmpty {
 					Label("\(shot.pins.count)", systemImage: "pin").font(.system(size: 9.5)).foregroundStyle(Ink.dim)
 				}
@@ -88,7 +103,7 @@ struct Flow: View {
 			.frame(height: 21)
 			Group {
 				if shot.page.isEmpty {
-					Plate(db: studio.store, id: shot.id)
+					Plate(db: studio.store, id: shot.id, side: min(960, Plate.side(shot, spot.width)))
 				} else if let leaf = studio.leaf(shot, false) {
 					Web(view: leaf)
 				}
@@ -111,6 +126,14 @@ struct Flow: View {
 				studio.at = studio.shown.firstIndex { $0.id == shot.id } ?? -1
 			}
 		}
+		.gesture(DragGesture(minimumDistance: 6).onChanged { drag in
+			held = shot.id
+			pulled = drag.translation
+		}.onEnded { drag in
+			studio.place(shot.id, CGPoint(x: max(0, spot.minX + drag.translation.width - pulled.width) / spot.width, y: max(0, spot.minY + drag.translation.height - pulled.height) / spot.width))
+			held = 0
+			pulled = .zero
+		})
 		.contextMenu {
 			ForEach(studio.joins.filter { $0.from == shot.id }, id: \.to) { join in
 				Button("Unlink from " + (studio.shots.first { $0.id == join.to }?.name ?? String(join.to))) { studio.join(join.from, join.to, true) }
@@ -123,7 +146,7 @@ struct Flow: View {
 		let spots = frames(shots, studio.zoom * 1.5)
 		return ScrollView([.horizontal, .vertical]) {
 			if shots.isEmpty {
-				Text("No page on this board. Write a url or an .html file in the field and press the globe, drop html files here, or let an agent run slyed design page.").font(.system(size: 12)).foregroundStyle(Ink.dim)
+				Text("Nothing on this panel. Write a url or an .html file in the field and press the globe, drop html files here, or let an agent run slyed design page.").font(.system(size: 12)).foregroundStyle(Ink.dim)
 			}
 			ZStack(alignment: .topLeading) {
 				lines(spots)

@@ -2333,7 +2333,22 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	@objc func designPanel(_ sender: Any?) {
+		openDesign("")
+	}
+
+	func openDesign(_ path: String) {
+		let studio = model.studio
+		if model.screen == "design", studio.home(model.root) != (path.isEmpty ? model.root : path) {
+			studio.dir = path
+			loadDesign()
+			return
+		}
+		if model.screen != "design" { studio.dir = path }
 		openScreen("design")
+	}
+
+	var designed: String {
+		model.studio.dir.isEmpty ? (top.isEmpty ? model.root : top) : model.studio.dir
 	}
 
 	func openScreen(_ name: String) {
@@ -2385,7 +2400,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func changed(_ view: String, _ root: String, _ count: Int = 1) {
-		let here = top.isEmpty ? model.root : top
+		let here = view == "design" ? designed : top.isEmpty ? model.root : top
 		guard root.isEmpty || here.isEmpty || root == here || here.hasPrefix(root + "/") else { return }
 		if model.screen == view {
 			loadScreen(view)
@@ -2473,7 +2488,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func design(_ args: [String], _ done: @escaping (Bool) -> Void = { _ in }) {
-		slybar(["design"] + args, in: top.isEmpty ? model.root : top) { code, out in
+		slybar(["design"] + args, in: designed) { code, out in
 			if code != 0 {
 				self.model.status = "slyed design " + (args.first ?? "") + " refused"
 			} else if let said = out.split(separator: "\n").last {
@@ -2485,7 +2500,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 
 	func loadDesign() {
 		let studio = model.studio
-		let dir = top.isEmpty ? model.root : top
+		let dir = designed
 		studio.busy = "reading the boards"
 		let cli = NSHomeDirectory() + "/.local/bin/slyed"
 		DispatchQueue.global().async {
@@ -2498,7 +2513,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0)
 				}
 				return Shot(id: id, board: one["board"] as? Int ?? 0, name: one["name"] as? String ?? "", source: one["source"] as? String ?? "", width: one["width"] as? Int ?? 1, height: one["height"] as? Int ?? 1,
-					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "")
+					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } })
 			}
 			let concepts = (found?["concepts"] as? [[String: Any]] ?? []).map { one -> Concept in
 				var takes: [Int: [String]] = [:]
@@ -2510,6 +2525,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			let drawn = Studio.read(dir, shots, boards)
 			let joins = (found?["links"] as? [[String: Any]] ?? []).map { Join(from: $0["from"] as? Int ?? 0, to: $0["to"] as? Int ?? 0, label: $0["label"] as? String ?? "") }
 			DispatchQueue.main.async {
+				guard dir == self.designed else { return }
 				studio.busy = ""
 				guard let found else {
 					self.model.status = "slyed design could not read the boards of " + self.model.short(dir)
@@ -2519,18 +2535,27 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				studio.boards = boards
 				studio.shots = shots
 				studio.concepts = concepts
-				if studio.root != drawn.root {
+				let fresh = studio.root != drawn.root
+				if fresh {
 					studio.placed = [:]
 					studio.leaves = [:]
 					studio.root = drawn.root
+					studio.filter = ""
+					studio.opened = 0
 				}
 				studio.joins = joins
+				studio.tied = drawn.tied
 				studio.leaves.values.filter { $0.target.isFileURL }.forEach { $0.reload() }
 				studio.sketches = drawn.sketches
 				studio.strands = drawn.strands
 				studio.laid = drawn.laid
 				studio.captured = drawn.captured
 				studio.hint = drawn.hint
+				if fresh, let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) {
+					studio.board = wire.id
+					studio.part = "flow"
+					studio.at = -1
+				}
 				if !boards.contains(where: { $0.id == studio.board }) {
 					studio.board = boards.first?.id ?? 0
 				}
@@ -2689,7 +2714,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		}
 		let studio = model.studio
 		let shot = studio.part == "grid" && studio.at >= 0 && studio.at < studio.shown.count ? studio.shown[studio.at] : nil
-		var message = "Message from Slyed on the design board \"" + (studio.mood?.name ?? "") + "\" of " + model.root + ", " + studio.part + ". " + asked
+		var message = "Message from Slyed on the design board \"" + (studio.mood?.name ?? "") + "\" of " + designed + ", " + studio.part + ". " + asked
 		if let shot {
 			message += "\nImage in focus: \(shot.id) " + shot.name + ", read with slyed design show."
 		}
@@ -2697,7 +2722,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			message += "\nConcept in focus: " + current.name
 		}
 		slyedapp.copy(message)
-		guard let agent = model.tick.agents.first(where: { !$0.dir.isEmpty && (model.root + "/").hasPrefix($0.dir + "/") }), !agent.socket.isEmpty else {
+		guard let agent = model.tick.agents.first(where: { !$0.dir.isEmpty && (designed + "/").hasPrefix($0.dir + "/") }), !agent.socket.isEmpty else {
 			model.status = "no Claude Code session on this project, the message is copied"
 			return
 		}
@@ -6069,7 +6094,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.chronicle.draft = { [unowned self] in self.draftChange($0) }
 		model.chronicle.write = { [unowned self] in self.writeChangelog() }
 		model.chronicle.target = { [unowned self] in self.targetChangelog() }
-		model.openDesign = { [unowned self] in self.designPanel(nil) }
+		model.openDesign = { [unowned self] in self.openDesign($0) }
 		model.lectern.run = { [unowned self] in self.model.lectern.web?.evaluateJavaScript($0) }
 		model.stepDesign = { [unowned self] in self.stepDesign($0) }
 		model.judgeDesign = { [unowned self] in self.judgeDesign($0) }
@@ -6087,6 +6112,16 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.pin = { [unowned self] in self.pinDesign() }
 		model.studio.page = { [unowned self] in self.pageDesign() }
 		model.studio.join = { [unowned self] in self.joinDesign($0, $1, $2) }
+		model.studio.move = { [unowned self] in self.design(["move", String($0), "--x", String(format: "%.4f", $1.x), "--y", String(format: "%.4f", $1.y)]) }
+		model.studio.panel = { [unowned self] name, kind in
+			let given = name.isEmpty ? self.model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines) : name
+			guard !given.isEmpty else {
+				self.model.status = "write the name of the panel in the field first"
+				return
+			}
+			if name.isEmpty { self.model.pulse.draft = "" }
+			self.design(["board", given, "--kind", kind]) { _ in self.loadDesign() }
+		}
 		model.studio.round = { [unowned self] in self.roundDesign() }
 		model.studio.keep = { [unowned self] in self.keepDesign() }
 		model.studio.remove = { [unowned self] in self.removeDesign() }

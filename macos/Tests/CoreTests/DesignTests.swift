@@ -380,7 +380,7 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		let stray = try #require(Design.hold(store, held, (try png(0.5, 0.1), "other.png", "other.png"), Design.screens, "", [:], project: 0))
 		#expect(Design.mirror(graph, store, 0, dir, who: "agent-a") != nil)
 		#expect(edges(graph, ["shows"]).contains("screen:other shows image:\(stray.image)"))
-		#expect(Design.tie(graph, store, 0, stray.image, Design.screen(Design.drawing(store, 0).parts, "HomeView"), who: "user"))
+		#expect(Design.tie(graph, store, 0, stray.image, Design.screen(Design.drawing(store, 0, "").parts, "HomeView"), who: "user"))
 		#expect(!Design.tie(graph, store, 0, 99, homeScreen, who: "user"))
 		#expect(Design.mirror(graph, store, 0, dir, who: "user") != nil)
 		#expect(edges(graph, ["shows"]) == ["screen:\(homeScreen) shows image:\(first.image)", "screen:\(homeScreen) shows image:\(second.image)", "screen:\(homeScreen) shows image:\(stray.image)"])

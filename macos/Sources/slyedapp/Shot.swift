@@ -13,4 +13,5 @@ struct Shot: Identifiable, Equatable {
 	let round: Int
 	let pins: [Pin]
 	let page: String
+	var place: CGPoint?
 }
