@@ -14,4 +14,5 @@ struct Shot: Identifiable, Equatable {
 	let pins: [Pin]
 	let page: String
 	var place: CGPoint?
+	var tags: [String] = []
 }

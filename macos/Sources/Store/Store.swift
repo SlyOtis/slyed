@@ -1474,6 +1474,11 @@ public final class Store {
 		);
 		CREATE INDEX design_flows_board ON design_flows(board_id);
 		ALTER TABLE design_images ADD COLUMN heading TEXT NOT NULL DEFAULT '';
+		""",
+		"""
+		ALTER TABLE design_images ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+		ALTER TABLE design_images ADD COLUMN heading_tags TEXT NOT NULL DEFAULT '';
+		ALTER TABLE design_flows ADD COLUMN tags TEXT NOT NULL DEFAULT '';
 		"""
 	]
 
@@ -2739,6 +2744,11 @@ public final class Store {
 		);
 		CREATE INDEX design_flows_board ON design_flows(board_id);
 		ALTER TABLE design_images ADD COLUMN heading text NOT NULL DEFAULT ''
+		""",
+		"""
+		ALTER TABLE design_images ADD COLUMN tags text NOT NULL DEFAULT '';
+		ALTER TABLE design_images ADD COLUMN heading_tags text NOT NULL DEFAULT '';
+		ALTER TABLE design_flows ADD COLUMN tags text NOT NULL DEFAULT ''
 		"""
 	]
 

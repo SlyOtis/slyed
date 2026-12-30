@@ -28,18 +28,18 @@ final class Lens: ObservableObject {
 		moved = true
 	}
 
-	func show(_ bounds: CGRect, _ dock: CGFloat, _ side: CGFloat = 0) {
+	func show(_ bounds: CGRect, _ side: CGFloat = 0) {
 		let edge: CGFloat = 12
 		let wide = max(40, stage.width - side - edge * 2)
-		let tall = max(40, stage.height - dock - edge * 2)
+		let tall = max(40, stage.height - edge * 2)
 		unit = min(320, max(Lens.reach.lowerBound, min(wide / max(bounds.width, 0.1), tall / max(bounds.height, 0.1))))
 		pan = CGSize(width: side + edge + (wide - bounds.width * unit) / 2 - bounds.minX * unit, height: edge + (tall - bounds.height * unit) / 2 - bounds.minY * unit)
 		moved = false
 	}
 
-	func centre(_ bounds: CGRect, _ dock: CGFloat, _ side: CGFloat) {
+	func centre(_ bounds: CGRect, _ side: CGFloat) {
 		let wide = max(40, stage.width - side)
-		let tall = max(40, stage.height - dock)
+		let tall = max(40, stage.height)
 		let whole = min(wide / max(bounds.width, 0.1), tall / max(bounds.height, 0.1)) * 0.85
 		unit = max(Lens.reach.lowerBound, min(320, whole, max(unit, 170)))
 		pan = CGSize(width: side + wide / 2 - bounds.midX * unit, height: tall / 2 - bounds.midY * unit)

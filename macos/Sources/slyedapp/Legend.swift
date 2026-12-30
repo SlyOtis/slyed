@@ -10,6 +10,15 @@ struct Legend: View {
 		number > 0 ? Color(nsColor: Sheet.tone(tones[(number - 1) % tones.count])) : Ink.dim
 	}
 
+	static func chips(_ tags: [String], _ size: CGFloat = 9.5) -> some View {
+		HStack(spacing: 2) {
+			ForEach(tags, id: \.self) { tag in
+				Text(tag).font(.system(size: size, weight: .medium)).foregroundStyle(Ink.fg).lineLimit(1)
+					.padding(.horizontal, 4).background(Capsule().fill(Ink.lift)).overlay(Capsule().strokeBorder(Ink.accent.opacity(0.6), lineWidth: 1))
+			}
+		}
+	}
+
 	@ObservedObject var studio: Studio
 	let chart: Design.Chart
 	let selected: Int
@@ -64,7 +73,13 @@ struct Legend: View {
 		renaming = key
 	}
 
-	func flowRow(_ flow: Design.Flow) -> some View {
+	@ViewBuilder func tagger(_ on: Tagging) -> some View {
+		if studio.tagging == on {
+			Tagger(studio: studio, on: on)
+		}
+	}
+
+	@ViewBuilder func flowRow(_ flow: Design.Flow) -> some View {
 		row(studio.lit.contains(flow.number), "Show only \(flow.name); ⌘ click adds it to what is shown", { studio.isolate(flow.number, NSEvent.modifierFlags.contains(.command)) }) {
 			HStack(spacing: 6) {
 				number("\(flow.number)")
@@ -76,6 +91,7 @@ struct Legend: View {
 						Text(flow.name).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1)
 					}
 					Text("\(flow.screens.count) screens · \(flow.steps.count) steps").font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
+					if !flow.tags.isEmpty { Legend.chips(flow.tags) }
 				}
 			}
 		}
@@ -83,10 +99,12 @@ struct Legend: View {
 			Button("Show Only This") { studio.isolate(flow.number, false) }
 			Button(studio.lit.contains(flow.number) ? "Take It Out of the Shown" : "Show It Too") { studio.isolate(flow.number, true) }
 			Button("Rename") { rename("flow \(flow.number)", flow.name) }
+			Button("Tags…") { studio.tagging = Tagging(kind: .flow, id: flow.number, listed: true) }
 			Button("Delete") { studio.change(["flow", "drop", String(flow.number)]) }
 			Divider()
 			Button("Derive the Flows from the Links Again") { studio.change(["flow", "reset"]) }
 		}
+		tagger(Tagging(kind: .flow, id: flow.number, listed: true))
 	}
 
 	func restRow(_ count: Int) -> some View {
@@ -101,7 +119,7 @@ struct Legend: View {
 		}
 	}
 
-	func groupRow(_ group: Design.Group) -> some View {
+	@ViewBuilder func groupRow(_ group: Design.Group) -> some View {
 		row(group.screens.contains(selected), "Centre on group \(group.number); double click renames it", { show(group.screens, group.host) }) {
 			HStack(spacing: 6) {
 				number("\(group.number)")
@@ -110,12 +128,31 @@ struct Legend: View {
 				} else {
 					Text(group.name).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
 				}
+				Legend.chips(group.tags)
 				Spacer(minLength: 4)
 				Text(group.screens.count == 2 ? "1 state" : "\(group.screens.count - 1) states").font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).fixedSize()
 			}
 		}
 		.contextMenu {
 			Button("Rename") { rename("group \(group.number)", group.name) }
+			Button("Tags…") { studio.tagging = Tagging(kind: .group, id: group.number, listed: true) }
+		}
+		tagger(Tagging(kind: .group, id: group.number, listed: true))
+	}
+
+	func counted(_ count: Int, _ noun: String) -> String? {
+		count == 0 ? nil : count == 1 ? "1 " + noun : "\(count) " + noun + "s"
+	}
+
+	func tagRow(_ tag: Design.Tag) -> some View {
+		let held: [String] = [counted(tag.screens.count, "screen"), counted(tag.groups.count, "group"), counted(tag.flows.count, "flow")].compactMap { $0 }
+		return row(studio.marked.contains(tag.name), "Show only what is tagged \(tag.name); ⌘ click adds it to what is shown", { studio.mark(tag.name, NSEvent.modifierFlags.contains(.command)) }) {
+			HStack(spacing: 6) {
+				Image(systemName: "tag").font(.system(size: 10)).foregroundStyle(Ink.dim).frame(width: 20, alignment: .trailing)
+				Text(tag.name).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1)
+				Spacer(minLength: 4)
+				Text(held.joined(separator: " · ")).font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
+			}
 		}
 	}
 
@@ -131,6 +168,7 @@ struct Legend: View {
 				VStack(alignment: .leading, spacing: 0) {
 					Text(Design.plain(chart.names[id] ?? "")).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
 					Text(held.isEmpty ? "in no flow" : "in flow " + held.joined(separator: ", ")).font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
+					if let tags = chart.tags[id], !tags.isEmpty { Legend.chips(tags) }
 				}
 			}
 		}
@@ -156,6 +194,11 @@ struct Legend: View {
 			if !chart.groups.isEmpty {
 				head("Groups \(chart.groups.count)")
 				ForEach(chart.groups, id: \.number) { groupRow($0) }
+			}
+			let tags = Design.tags(chart)
+			if !tags.isEmpty {
+				head("Tags \(tags.count)")
+				ForEach(tags, id: \.name) { tagRow($0) }
 			}
 		} else {
 			let found = studio.found(chart)
@@ -186,12 +229,12 @@ struct Legend: View {
 			HStack(spacing: 7) {
 				Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 12)).foregroundStyle(Ink.accent)
 				Text("Flows").font(.system(size: 12, weight: .semibold))
-				if !studio.lit.isEmpty {
-					Text("\(studio.lit.count) shown").font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
+				if studio.narrowed {
+					Text("\(studio.lit.count + studio.marked.count) shown").font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
 				}
 				Spacer(minLength: 4)
-				if !studio.lit.isEmpty {
-					Icon(name: "xmark.circle", size: 10, tip: "Show the whole board again") { studio.lit = [] }
+				if studio.narrowed {
+					Icon(name: "xmark.circle", size: 10, tip: "Show the whole board again") { studio.widen() }
 				}
 				Icon(name: "sidebar.left", size: 10, tip: "Fold the flows away") { studio.folded = true }
 			}
@@ -204,7 +247,7 @@ struct Legend: View {
 					}
 					.onAppear { if studio.hunting { search() } }
 					.onChange(of: studio.hunting) { _, on in if on { search() } }
-					.tip("Screen names, the screens in code, action, flow and group names, words or /regexp/; return opens the first screen")
+					.tip("Screen names, the screens in code, action, flow and group names, tags and comments, words or /regexp/; return opens the first screen")
 				if !studio.query.isEmpty {
 					Icon(name: "xmark", size: 9, tip: "Clear the search") { studio.query = "" }
 				}

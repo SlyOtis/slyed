@@ -21,12 +21,14 @@ extension Design {
 		public let number: Int
 		public let name: String
 		public let screens: [Int]
+		public let tags: [String]
 		public var host: Int { screens.first ?? 0 }
 
-		public init(number: Int, name: String, screens: [Int]) {
+		public init(number: Int, name: String, screens: [Int], tags: [String] = []) {
 			self.number = number
 			self.name = name
 			self.screens = screens
+			self.tags = tags
 		}
 	}
 
@@ -36,13 +38,15 @@ extension Design {
 		public let steps: [Int]
 		public let states: [[Int]]
 		public let mark: Int
+		public let tags: [String]
 
-		public init(number: Int, name: String, steps: [Int], states: [[Int]], mark: Int) {
+		public init(number: Int, name: String, steps: [Int], states: [[Int]], mark: Int, tags: [String] = []) {
 			self.number = number
 			self.name = name
 			self.steps = steps
 			self.states = states
 			self.mark = mark
+			self.tags = tags
 		}
 
 		public var screens: [Int] {
@@ -64,19 +68,30 @@ extension Design {
 		public init() {}
 	}
 
+	public struct Tag {
+		public let name: String
+		public let screens: [Int]
+		public let groups: [Int]
+		public let flows: [Int]
+	}
+
 	public struct Chart {
 		public let names: [Int: String]
 		public let hops: [Hop]
 		public let groups: [Group]
 		public let flows: [Flow]
 		public let stored: Bool
+		public let tags: [Int: [String]]
+		public let comments: [Int: [String]]
 
-		public init(names: [Int: String], hops: [Hop], groups: [Group], flows: [Flow], stored: Bool = false) {
+		public init(names: [Int: String], hops: [Hop], groups: [Group], flows: [Flow], stored: Bool = false, tags: [Int: [String]] = [:], comments: [Int: [String]] = [:]) {
 			self.names = names
 			self.hops = hops
 			self.groups = groups
 			self.flows = flows
 			self.stored = stored
+			self.tags = tags
+			self.comments = comments
 		}
 
 		public var rest: [Int] {
@@ -221,11 +236,12 @@ extension Design {
 		return columns
 	}
 
-	public static func groups(_ ids: [Int], _ names: [Int: String], _ hops: [Hop], _ headings: [Int: String] = [:]) -> [Group] {
+	public static func groups(_ ids: [Int], _ names: [Int: String], _ hops: [Hop], _ headings: [Int: String] = [:], _ labels: [Int: [String]] = [:]) -> [Group] {
 		let members = members(ids, names, hops)
 		return columns(members, names, hops).flatMap { $0 }.enumerated().map { at, host in
 			let screens = members[host] ?? [host]
-			return Group(number: at + 1, name: screens.lazy.compactMap { headings[$0] }.first { !$0.isEmpty } ?? base(names[host] ?? ""), screens: screens)
+			var seen: Set<String> = []
+			return Group(number: at + 1, name: screens.lazy.compactMap { headings[$0] }.first { !$0.isEmpty } ?? base(names[host] ?? ""), screens: screens, tags: screens.flatMap { labels[$0] ?? [] }.filter { seen.insert($0).inserted })
 		}
 	}
 
@@ -259,8 +275,8 @@ extension Design {
 		return far
 	}
 
-	public static func flow(_ number: Int, _ name: String, _ steps: [Int], _ groups: [Group], _ mark: Int) -> Flow {
-		Flow(number: number, name: name, steps: steps, states: steps.map { step in groups.first { $0.host == step }.map { Array($0.screens.dropFirst()) } ?? [] }, mark: mark)
+	public static func flow(_ number: Int, _ name: String, _ steps: [Int], _ groups: [Group], _ mark: Int, _ tags: [String] = []) -> Flow {
+		Flow(number: number, name: name, steps: steps, states: steps.map { step in groups.first { $0.host == step }.map { Array($0.screens.dropFirst()) } ?? [] }, mark: mark, tags: tags)
 	}
 
 	public static func derived(_ groups: [Group], _ names: [Int: String], _ hops: [Hop]) -> [Flow] {
@@ -317,11 +333,29 @@ extension Design {
 	public static func find(_ query: String, _ chart: Chart) -> Found {
 		var found = Found()
 		guard let matches = matcher(query) else { return found }
-		found.flows = chart.flows.filter { matches($0.name) }.map(\.number)
-		found.groups = chart.groups.filter { matches($0.name) }.map(\.number)
-		found.screens = chart.names.keys.filter { matches(plain(chart.names[$0] ?? "")) }.sorted { (plain(chart.names[$0] ?? ""), $0) < (plain(chart.names[$1] ?? ""), $1) }
+		found.flows = chart.flows.filter { ([$0.name] + $0.tags).contains(where: matches) }.map(\.number)
+		found.groups = chart.groups.filter { ([$0.name] + $0.tags).contains(where: matches) }.map(\.number)
+		found.screens = chart.names.keys.filter { ([plain(chart.names[$0] ?? "")] + (chart.tags[$0] ?? []) + (chart.comments[$0] ?? [])).contains(where: matches) }.sorted { (plain(chart.names[$0] ?? ""), $0) < (plain(chart.names[$1] ?? ""), $1) }
 		found.actions = moves(chart.names, chart.hops).filter { !$0.label.isEmpty && matches($0.label) }
 		return found
+	}
+
+	public static func tags(_ chart: Chart) -> [Tag] {
+		let screens = chart.tags.filter { chart.names[$0.key] != nil }
+		let names = Set(screens.values.flatMap { $0 } + chart.groups.flatMap(\.tags) + chart.flows.flatMap(\.tags))
+		return names.sorted().map { name in
+			Tag(name: name, screens: screens.filter { $0.value.contains(name) }.keys.sorted(), groups: chart.groups.filter { $0.tags.contains(name) }.map(\.number), flows: chart.flows.filter { $0.tags.contains(name) }.map(\.number))
+		}
+	}
+
+	public static func tagged(_ names: Set<String>, _ chart: Chart) -> Set<Int> {
+		Set(tags(chart).filter { names.contains($0.name) }.flatMap { tag in
+			tag.screens + chart.groups.filter { tag.groups.contains($0.number) }.flatMap(\.screens) + chart.flows.filter { tag.flows.contains($0.number) }.flatMap(\.screens)
+		})
+	}
+
+	static func listed(_ text: String) -> [String] {
+		text.split(separator: ",").map(String.init)
 	}
 
 	static func wireframe(_ store: Store, _ name: String?, project: Int) -> (id: Int, name: String)? {
@@ -330,53 +364,63 @@ extension Design {
 	}
 
 	static func chart(_ store: Store, _ board: Int) -> Chart {
-		let images = store.rows("SELECT id, name, heading FROM design_images WHERE board_id = ? ORDER BY id", [board]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }
+		let images = store.rows("SELECT id, name, heading, tags, heading_tags FROM design_images WHERE board_id = ? ORDER BY id", [board]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }
 		let names = Dictionary(images.map { ($0.int(0), $0.text(1)) }, uniquingKeysWith: { first, _ in first })
 		let headings = Dictionary(images.map { ($0.int(0), $0.text(2)) }, uniquingKeysWith: { first, _ in first })
+		let tags = Dictionary(images.map { ($0.int(0), listed($0.text(3))) }.filter { !$0.1.isEmpty }, uniquingKeysWith: { first, _ in first })
+		let labels = Dictionary(images.map { ($0.int(0), listed($0.text(4))) }, uniquingKeysWith: { first, _ in first })
+		let comments = Dictionary(grouping: store.rows("SELECT p.image_id, p.text FROM design_pins p JOIN design_images i ON i.id = p.image_id WHERE i.board_id = ? ORDER BY p.n", [board]), by: { $0.int(0) }).mapValues { $0.map { $0.text(1) } }
 		let hops = store.rows("SELECT l.from_id, l.to_id, l.label FROM design_links l JOIN design_images i ON i.id = l.from_id WHERE i.board_id = ? ORDER BY l.id", [board]).map { Hop(from: $0.int(0), to: $0.int(1), label: $0.text(2)) }
-		let groups = groups(images.map { $0.int(0) }, names, hops, headings)
-		let held = store.rows("SELECT name, screens FROM design_flows WHERE board_id = ? ORDER BY id", [board])
-		guard !held.isEmpty else { return Chart(names: names, hops: hops, groups: groups, flows: derived(groups, names, hops)) }
+		let groups = groups(images.map { $0.int(0) }, names, hops, headings, labels)
+		let held = store.rows("SELECT name, screens, tags FROM design_flows WHERE board_id = ? ORDER BY id", [board])
+		guard !held.isEmpty else { return Chart(names: names, hops: hops, groups: groups, flows: derived(groups, names, hops), tags: tags, comments: comments) }
 		let made = navigation(groups, names, hops)
 		let flows = held.enumerated().map { at, row in
 			let steps = ids(row.text(1)).filter { names[$0] != nil }
 			let starts = steps.first.flatMap { made.root[$0] }.map(made.origins.contains) ?? false
-			return flow(at + 1, row.text(0), steps, groups, starts && steps.count > 1 ? steps[1] : steps.first ?? 0)
+			return flow(at + 1, row.text(0), steps, groups, starts && steps.count > 1 ? steps[1] : steps.first ?? 0, listed(row.text(2)))
 		}
-		return Chart(names: names, hops: hops, groups: groups, flows: flows, stored: true)
+		return Chart(names: names, hops: hops, groups: groups, flows: flows, stored: true, tags: tags, comments: comments)
 	}
 
 	static func json(_ flow: Flow) -> Json {
-		["number": flow.number, "name": flow.name, "steps": flow.steps, "states": flow.states, "screens": flow.screens, "mark": flow.mark]
+		["number": flow.number, "name": flow.name, "steps": flow.steps, "states": flow.states, "screens": flow.screens, "mark": flow.mark, "tags": flow.tags]
 	}
 
 	static func json(_ group: Group) -> Json {
-		["number": group.number, "name": group.name, "screens": group.screens]
+		["number": group.number, "name": group.name, "screens": group.screens, "tags": group.tags]
 	}
 
 	static func said(_ chart: Chart, _ ids: [Int]) -> String {
 		ids.map { "\($0) \(plain(chart.names[$0] ?? ""))" }.joined(separator: ", ")
 	}
 
+	static func chosen(_ chart: Chart, _ key: String) -> Flow? {
+		Int(key).map { n in chart.flows.first { $0.number == n } } ?? chart.flows.first { $0.name.lowercased() == key.lowercased() }
+	}
+
+	static func put(_ store: Store, _ board: Int, _ name: String, _ steps: [Int]) {
+		store.exec("INSERT INTO design_flows (board_id, name, screens, at) VALUES (?, ?, ?, ?)", [board, name, steps.map(String.init).joined(separator: ","), Tasks.stamp()])
+	}
+
+	static func settle(_ store: Store, _ board: Int, _ chart: Chart) {
+		if !chart.stored { chart.flows.forEach { put(store, board, $0.name, $0.steps) } }
+	}
+
+	static func kept(_ store: Store, _ board: Int, _ flow: Flow) -> Int {
+		let rows = store.rows("SELECT id FROM design_flows WHERE board_id = ? ORDER BY id", [board])
+		return flow.number <= rows.count ? rows[flow.number - 1].int(0) : 0
+	}
+
 	static func flow(_ store: Store, _ words: [String], _ named: [String: String], _ piped: Bool, project: Int = Tasks.project) -> Int32 {
 		guard let board = wireframe(store, named["board"], project: project) else { return Base.fail("design: no wireframe board, slyed design shot <url|file.html> makes one") }
 		let chart = chart(store, board.id)
 		let rest = Array(words.dropFirst())
-		func put(_ name: String, _ steps: [Int]) {
-			store.exec("INSERT INTO design_flows (board_id, name, screens, at) VALUES (?, ?, ?, ?)", [board.id, name, steps.map(String.init).joined(separator: ","), Tasks.stamp()])
-		}
-		func keep() {
-			if !chart.stored { chart.flows.forEach { put($0.name, $0.steps) } }
-		}
-		func row(_ flow: Flow) -> Int {
-			let rows = store.rows("SELECT id FROM design_flows WHERE board_id = ? ORDER BY id", [board.id])
-			return flow.number <= rows.count ? rows[flow.number - 1].int(0) : 0
-		}
 		func picked(_ words: [String]) -> [Int]? {
 			let found = words.flatMap { $0.split(separator: ",") }.map { Int($0).flatMap { chart.names[$0] == nil ? nil : $0 } }
 			return found.isEmpty || found.contains(nil) ? nil : found.compactMap { $0 }
 		}
-		let wanted = rest.first.flatMap { key in Int(key).map { n in chart.flows.first { $0.number == n } } ?? chart.flows.first { $0.name.lowercased() == key.lowercased() } }
+		let wanted = rest.first.flatMap { chosen(chart, $0) }
 		switch words.first ?? "" {
 		case "":
 			if piped {
@@ -389,8 +433,8 @@ extension Design {
 		case "add":
 			guard rest.count > 1, !rest[0].isEmpty, let steps = picked(Array(rest.dropFirst())) else { return Base.fail("design: flow add takes a name and images of \(board.name)", 2) }
 			store.transaction {
-				keep()
-				put(rest[0], steps)
+				settle(store, board.id, chart)
+				put(store, board.id, rest[0], steps)
 			}
 			Base.say("design: flow \(chart.flows.count + 1) \(rest[0]) added, \(steps.count) steps")
 			return 0
@@ -398,8 +442,8 @@ extension Design {
 			guard let wanted else { return Base.fail("design: no flow \(rest.first ?? "") on \(board.name)") }
 			guard let steps = picked(Array(rest.dropFirst())) else { return Base.fail("design: flow set takes a flow and images of \(board.name)", 2) }
 			store.transaction {
-				keep()
-				store.exec("UPDATE design_flows SET screens = ?, at = ? WHERE id = ?", [steps.map(String.init).joined(separator: ","), Tasks.stamp(), row(wanted)])
+				settle(store, board.id, chart)
+				store.exec("UPDATE design_flows SET screens = ?, at = ? WHERE id = ?", [steps.map(String.init).joined(separator: ","), Tasks.stamp(), kept(store, board.id, wanted)])
 			}
 			Base.say("design: flow \(wanted.number) \(wanted.name), \(steps.count) steps")
 			return 0
@@ -408,16 +452,16 @@ extension Design {
 			guard let wanted else { return Base.fail("design: no flow \(rest.first ?? "") on \(board.name)") }
 			guard !name.isEmpty else { return Base.fail("design: flow rename takes a flow and its new name", 2) }
 			store.transaction {
-				keep()
-				store.exec("UPDATE design_flows SET name = ?, at = ? WHERE id = ?", [name, Tasks.stamp(), row(wanted)])
+				settle(store, board.id, chart)
+				store.exec("UPDATE design_flows SET name = ?, at = ? WHERE id = ?", [name, Tasks.stamp(), kept(store, board.id, wanted)])
 			}
 			Base.say("design: flow \(wanted.number) is named \(name)")
 			return 0
 		case "drop":
 			guard let wanted else { return Base.fail("design: no flow \(rest.first ?? "") on \(board.name)") }
 			store.transaction {
-				keep()
-				store.exec("DELETE FROM design_flows WHERE id = ?", [row(wanted)])
+				settle(store, board.id, chart)
+				store.exec("DELETE FROM design_flows WHERE id = ?", [kept(store, board.id, wanted)])
 			}
 			Base.say("design: flow \(wanted.number) \(wanted.name) dropped")
 			return 0
@@ -452,6 +496,70 @@ extension Design {
 		}
 	}
 
+	static func tag(_ store: Store, _ words: [String], _ named: [String: String], _ piped: Bool, project: Int = Tasks.project) -> Int32 {
+		let action = words.first ?? "list"
+		let board = wireframe(store, named["board"], project: project)
+		let none = "design: no wireframe board, slyed design shot <url|file.html> makes one"
+		switch action {
+		case "list":
+			guard words.count <= 1 else { return Base.fail(usage, 2) }
+			guard let board else { return Base.fail(none) }
+			let chart = chart(store, board.id)
+			let found = tags(chart)
+			if piped {
+				Base.say(Base.text(["board": board.name, "tags": found.map { ["tag": $0.name, "screens": $0.screens, "groups": $0.groups, "flows": $0.flows] as Json }] as Json))
+				return 0
+			}
+			for one in found {
+				Base.say("\(one.name)  \(one.screens.count) screens, \(one.groups.count) groups, \(one.flows.count) flows")
+				for id in one.screens { Base.say("  screen \(said(chart, [id]))") }
+				for group in chart.groups where one.groups.contains(group.number) { Base.say("  group \(group.number) \(group.name)") }
+				for flow in chart.flows where one.flows.contains(flow.number) { Base.say("  flow \(flow.number) \(flow.name)") }
+			}
+			return 0
+		case "add", "drop":
+			let word = words.count > 1 ? words[1].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : ""
+			let images = words.dropFirst(2).flatMap { $0.split(separator: ",") }.map { Int($0) }
+			guard !word.isEmpty, !word.contains(","), [!images.isEmpty, named["group"] != nil, named["flow"] != nil].filter({ $0 }).count == 1 else { return Base.fail("design: tag \(action) takes a tag without a comma, then images, --group or --flow", 2) }
+			func changed(_ held: [String]) -> String {
+				(action == "drop" ? held.filter { $0 != word } : held.contains(word) ? held : held + [word]).joined(separator: ",")
+			}
+			let done = "design: tag \(word) " + (action == "add" ? "added to " : "dropped from ")
+			if let key = named["group"] {
+				guard let board else { return Base.fail(none) }
+				guard let n = Int(key), let group = chart(store, board.id).groups.first(where: { $0.number == n }) else { return Base.fail("design: no group \(key) on \(board.name)") }
+				let next = changed(group.tags)
+				store.transaction {
+					group.screens.forEach { store.exec("UPDATE design_images SET heading_tags = ? WHERE id = ?", [$0 == group.host ? next : "", $0]) }
+				}
+				Base.say(done + "group \(n)")
+				return 0
+			}
+			if let key = named["flow"] {
+				guard let board else { return Base.fail(none) }
+				let chart = chart(store, board.id)
+				guard let wanted = chosen(chart, key) else { return Base.fail("design: no flow \(key) on \(board.name)") }
+				store.transaction {
+					settle(store, board.id, chart)
+					store.exec("UPDATE design_flows SET tags = ?, at = ? WHERE id = ?", [changed(wanted.tags), Tasks.stamp(), kept(store, board.id, wanted)])
+				}
+				Base.say(done + "flow \(wanted.number) \(wanted.name)")
+				return 0
+			}
+			var held: [(id: Int, tags: [String])] = []
+			for id in images {
+				guard let id, let row = store.rows("SELECT i.tags FROM design_images i JOIN design_boards b ON b.id = i.board_id WHERE i.id = ? AND b.project_id = ?", [id, project]).first else { return Base.fail("design: tag \(action) names an image this project does not hold") }
+				held.append((id, listed(row.text(0))))
+			}
+			store.transaction {
+				held.forEach { store.exec("UPDATE design_images SET tags = ? WHERE id = ?", [changed($0.tags), $0.id]) }
+			}
+			Base.say(done + "image " + held.map { String($0.id) }.joined(separator: ", "))
+			return 0
+		default: return Base.fail(usage, 2)
+		}
+	}
+
 	static func seek(_ store: Store, _ words: [String], _ named: [String: String], _ piped: Bool, project: Int = Tasks.project) -> Int32 {
 		let query = words.joined(separator: " ")
 		guard matcher(query) != nil else { return Base.fail(usage, 2) }
@@ -460,7 +568,7 @@ extension Design {
 		let found = find(query, chart)
 		let flows = chart.flows.filter { found.flows.contains($0.number) }
 		let groups = chart.groups.filter { found.groups.contains($0.number) }
-		let screens = found.screens.map { id in ["id": id, "name": chart.names[id] ?? "", "flows": chart.flows.filter { $0.screens.contains(id) }.map(\.number)] as Json }
+		let screens = found.screens.map { id in ["id": id, "name": chart.names[id] ?? "", "flows": chart.flows.filter { $0.screens.contains(id) }.map(\.number), "tags": chart.tags[id] ?? []] as Json }
 		let actions = found.actions.map { ["from": $0.from, "to": $0.to, "label": $0.label] as Json }
 		let empty = flows.isEmpty && groups.isEmpty && screens.isEmpty && actions.isEmpty
 		if piped {

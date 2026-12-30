@@ -428,6 +428,50 @@ private func steps(_ chart: Design.Chart, _ name: String) -> [String] {
 	#expect(Design.seek(held.store, [], [:], false, project: 0) == 2)
 }
 
+@Test func tagsAreAddedDroppedAndListedOnScreensGroupsAndFlows() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let orphan = try #require(held.id["orphan"])
+	#expect(Design.tag(held.store, ["add", "Flag", "\(orphan)"], [:], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["add", "todo"], ["group": "2"], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["add", "flag"], ["flow": "leave"], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["add", "flag", "\(orphan)"], [:], false, project: 0) == 0)
+	var chart = Design.chart(held.store, held.board)
+	#expect(chart.stored && chart.flows.count == 9)
+	#expect(Design.tags(chart).map(\.name) == ["flag", "todo"])
+	let flag = try #require(Design.tags(chart).first)
+	#expect(flag.screens == [orphan] && flag.groups.isEmpty && flag.flows == [2])
+	#expect(chart.tags[orphan] == ["flag"] && chart.groups[1].tags == ["todo"] && chart.flows[1].tags == ["flag"])
+	#expect(Design.tagged(["todo"], chart) == Set(chart.groups[1].screens))
+	#expect(Design.tagged(["flag"], chart) == Set(chart.flows[1].screens + [orphan]))
+	#expect(Design.tag(held.store, [], [:], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["drop", "flag"], ["flow": "2"], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["drop", "todo"], ["group": "2"], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["drop", "flag", "\(orphan)"], [:], false, project: 0) == 0)
+	chart = Design.chart(held.store, held.board)
+	#expect(Design.tags(chart).isEmpty)
+	#expect(Design.tag(held.store, ["add", "a,b", "\(orphan)"], [:], false, project: 0) == 2)
+	#expect(Design.tag(held.store, ["add", "x"], [:], false, project: 0) == 2)
+	#expect(Design.tag(held.store, ["add", "x", "999"], [:], false, project: 0) == 1)
+	#expect(Design.tag(held.store, ["add", "x"], ["group": "99"], false, project: 0) == 1)
+	#expect(Design.tag(held.store, ["add", "x"], ["flow": "nowhere"], false, project: 0) == 1)
+}
+
+@Test func findMatchesTagsAndCommentText() throws {
+	let held = try wired()
+	defer { try? FileManager.default.removeItem(atPath: held.dir) }
+	let dark = try #require(held.id["leave-dark"]), orphan = try #require(held.id["orphan"])
+	#expect(Design.tag(held.store, ["add", "blocker", "\(dark)"], [:], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["add", "question"], ["group": "1"], false, project: 0) == 0)
+	#expect(Design.tag(held.store, ["add", "todo"], ["flow": "1"], false, project: 0) == 0)
+	#expect(Design.pinned(held.store, orphan, "the margin is too tight", "present", [0, 0, 1, 1]) == 1)
+	let chart = Design.chart(held.store, held.board)
+	#expect(Design.find("blocker", chart).screens == [dark])
+	#expect(Design.find("margin TIGHT", chart).screens == [orphan])
+	#expect(Design.find("question", chart).groups == [1])
+	#expect(Design.find("todo", chart).flows == [1])
+}
+
 private let homeScreen = "Sources/App/HomeView.swift#HomeView"
 
 private func code(_ store: Store) {
@@ -470,6 +514,15 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		#expect(!x.slybar(["design", "--json"]).out.contains("\"x\":7"))
 		#expect(x.slybar(["design", "move", "2"]).code == 2)
 		#expect(x.slybar(["design", "flow", "nonsense"]).code == 2)
+		#expect(x.slybar(["design", "tag", "add", "flag", "1"]).out.contains("design: tag flag added to image 1"))
+		#expect(x.slybar(["design", "tag", "add", "todo", "--flow", "Sign in"]).out.contains("design: tag todo added to flow 1"))
+		let tagged = x.slybar(["design", "tag", "list", "--json"])
+		#expect(tagged.code == 0 && tagged.out.contains("\"tag\":\"flag\"") && tagged.out.contains("\"tag\":\"todo\""), "\(tagged)")
+		let whole = x.slybar(["design", "--json"])
+		#expect(whole.out.contains("\"tags\":[\"flag\"]") && whole.out.contains("\"tasks\":"), "\(whole)")
+		try #require(x.must(["design", "export", "screens", x.root + "/out"]) != nil)
+		try #require(x.must(["design", "import", x.root + "/out", "--board", "copy"]) != nil)
+		#expect(x.slybar(["design", "tag", "--board", "copy", "--json"]).out.contains("\"tag\":\"flag\""))
 	}
 
 	@Test func theDesignIsImportedOnceAsScreensComponentsImagesAndFindings() throws {
@@ -548,6 +601,24 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		let counts = graph.counts()
 		#expect(Design.mirror(graph, store, 0, dir, who: "user") != nil)
 		#expect(graph.counts().revisions == counts.revisions && graph.counts().edges == counts.edges)
+	}
+
+	@Test func aCommentOfATaskIsComparedWithTheImageTheTaskProducedOfThatScreen() throws {
+		let home = clusterHome()
+		defer { clusterDiscard(home) }
+		let (store, dir) = try fresh()
+		defer { try? FileManager.default.removeItem(atPath: dir) }
+		let graph = try #require(GraphStore(home, remote: false))
+		let held = Design.board(store, Design.screens, project: 0)
+		let before = try #require(Design.hold(store, held, (try png(0, 1), "home.png", "home.png"), Design.screens, "", [:], project: 0)?.image)
+		let after = try #require(Design.hold(store, held, (try png(0.2, 0.9), "home.png", "home.png"), Design.screens, "", [:], project: 0)?.image)
+		let other = try #require(Design.hold(store, held, (try png(0.5, 0.1), "other.png", "other.png"), Design.screens, "", [:], project: 0)?.image)
+		#expect(Design.mirror(graph, store, 0, dir, who: "agent-a") != nil)
+		#expect(Design.after(graph, 0, before, 3) == nil)
+		#expect(graph.write(add: [after, other].map { GraphEdge(0, "task", 3, "produced", "image", $0) }, who: "agent-a"))
+		#expect(Design.after(graph, 0, before, 3) == after)
+		#expect(Design.after(graph, 0, other, 3) == nil)
+		#expect(Design.after(graph, 0, before, 4) == nil)
 	}
 
 	@Test func aDescribedFrontendTaskGetsItsScreensCapturedAndOneWithoutATargetIsRecorded() throws {

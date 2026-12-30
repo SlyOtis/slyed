@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum Design {
-	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|move <image> auto|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
+	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|move <image> auto|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|tag [list|add|drop <tag> [<image>...|--group number|--flow number|name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
 	static let takes = ["palette", "type", "layout", "motion", "components"]
 	static let statuses = ["resolved", "present", "partial", "unverified"]
 	static let screens = "screens"
@@ -491,6 +491,13 @@ public enum Design {
 		return lines + follow(graph, store, project, root, who: who)
 	}
 
+	static func after(_ graph: GraphStore, _ project: Int, _ image: Int, _ task: Int) -> Int? {
+		let shown = shows(graph, project)
+		guard let screen = shown.last(where: { $0.image == image })?.screen else { return nil }
+		let made = Set(graph.rows("SELECT target FROM edges WHERE project = $1::int AND source_kind = 'task' AND source = $2::text AND rel = 'produced' AND target_kind = 'image'", [project, String(task)]).compactMap { Int($0.text(0)) })
+		return shown.filter { $0.screen == screen && $0.image != image && made.contains($0.image) }.map(\.image).max()
+	}
+
 	static func tree(_ graph: GraphStore, _ project: Int) -> [Json] {
 		let known = drawn(graph, project, "screen")
 		let parts = drawn(graph, project, "component")
@@ -635,14 +642,16 @@ public enum Design {
 		return out
 	}
 
-	static func dump(_ store: Store) -> Json {
+	static func dump(_ store: Store, _ graph: GraphStore? = nil) -> Json {
 		var pins: [Int: [Json]] = [:]
-		for pin in store.rows("SELECT p.id, p.image_id, p.n, p.x, p.y, p.w, p.h, p.text, p.status, p.round, p.tool, p.task FROM design_pins p JOIN design_images i ON i.id = p.image_id JOIN design_boards b ON b.id = i.board_id WHERE b.project_id = ? ORDER BY p.n", [Tasks.project]) {
-			pins[pin.int(1), default: []].append(["id": pin.int(0), "n": pin.int(2), "x": pin.real(3), "y": pin.real(4), "w": pin.real(5), "h": pin.real(6), "text": pin.text(7), "status": pin.text(8), "round": pin.int(9), "tool": pin.text(10), "task": pin.int(11)])
+		for pin in store.rows("SELECT p.id, p.image_id, p.n, p.x, p.y, p.w, p.h, p.text, p.status, p.round, p.tool, p.task, coalesce(t.status, '') FROM design_pins p JOIN design_images i ON i.id = p.image_id JOIN design_boards b ON b.id = i.board_id LEFT JOIN tasks t ON t.project_id = b.project_id AND t.id = p.task WHERE b.project_id = ? ORDER BY p.n", [Tasks.project]) {
+			let task = pin.int(11)
+			let made = task > 0 ? graph.flatMap { after($0, Tasks.project, pin.int(1), task) } : nil
+			pins[pin.int(1), default: []].append(["id": pin.int(0), "n": pin.int(2), "x": pin.real(3), "y": pin.real(4), "w": pin.real(5), "h": pin.real(6), "text": pin.text(7), "status": pin.text(8), "round": pin.int(9), "tool": pin.text(10), "task": task, "state": pin.text(12), "after": made ?? 0])
 		}
 		let boards = store.rows("SELECT b.id, b.name, b.kind, b.round, (SELECT count(*) FROM design_images WHERE board_id = b.id) FROM design_boards b WHERE b.project_id = ? ORDER BY b.kind = 'screens', b.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "board", $0.text(1), "design") }.map { ["id": $0.int(0), "name": $0.text(1), "kind": $0.text(2), "round": $0.int(3), "images": $0.int(4)] as Json }
-		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.width, i.height, i.palette, i.note, i.round, i.at, i.small, coalesce(l.source, ''), coalesce(l.licence, ''), coalesce(l.author, ''), i.page, i.x, i.y FROM design_images i JOIN design_boards b ON b.id = i.board_id LEFT JOIN design_ledger l ON l.image_id = i.id WHERE b.project_id = ? ORDER BY i.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }.map { row -> Json in
-			["id": row.int(0), "board": row.int(1), "name": row.text(2), "source": row.text(3), "width": row.int(4), "height": row.int(5), "palette": row.text(6).split(separator: ",").map(String.init), "note": row.text(7), "round": row.int(8), "at": row.text(9), "tab": row.text(10), "origin": row.text(11), "licence": row.text(12), "author": row.text(13), "page": row.text(14), "pins": pins[row.int(0)] ?? []].merging(row.has(15) && row.has(16) ? ["x": row.real(15), "y": row.real(16)] : [:]) { $1 }
+		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.width, i.height, i.palette, i.note, i.round, i.at, i.small, coalesce(l.source, ''), coalesce(l.licence, ''), coalesce(l.author, ''), i.page, i.x, i.y, i.tags FROM design_images i JOIN design_boards b ON b.id = i.board_id LEFT JOIN design_ledger l ON l.image_id = i.id WHERE b.project_id = ? ORDER BY i.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }.map { row -> Json in
+			["id": row.int(0), "board": row.int(1), "name": row.text(2), "source": row.text(3), "width": row.int(4), "height": row.int(5), "palette": row.text(6).split(separator: ",").map(String.init), "note": row.text(7), "round": row.int(8), "at": row.text(9), "tab": row.text(10), "origin": row.text(11), "licence": row.text(12), "author": row.text(13), "page": row.text(14), "tags": listed(row.text(17)), "pins": pins[row.int(0)] ?? []].merging(row.has(15) && row.has(16) ? ["x": row.real(15), "y": row.real(16)] : [:]) { $1 }
 		}
 		let concepts = store.rows("SELECT id, name, chosen, palette, spec FROM design_concepts WHERE project_id = ? ORDER BY id", [Tasks.project]).map { row -> Json in
 			["id": row.int(0), "name": row.text(1), "chosen": row.int(2) == 1, "palette": row.text(3).split(separator: ",").map(String.init), "spec": spec(store, Tasks.project, row.text(1)) ?? [:],
@@ -651,7 +660,7 @@ public enum Design {
 		let charts = boards.filter { $0["kind"] as? String == screens }.compactMap { $0["id"] as? Int }.map { (id: $0, chart: chart(store, $0)) }
 		let groups = charts.flatMap { held in held.chart.groups.map { json($0).merging(["board": held.id]) { $1 } } }
 		let flows = charts.flatMap { held in held.chart.flows.map { json($0).merging(["board": held.id]) { $1 } } }
-		return ["store": Index.database, "boards": boards, "images": images, "concepts": concepts, "links": links(store), "groups": groups, "flows": flows, "ledger": entries(store, nil).filter { $0["kind"] as? String != "image" }]
+		return ["store": Index.database, "tasks": Consent.allows(Tasks.main, "tasks"), "boards": boards, "images": images, "concepts": concepts, "links": links(store), "groups": groups, "flows": flows, "ledger": entries(store, nil).filter { $0["kind"] as? String != "image" }]
 	}
 
 	static func entries(_ store: Store, _ kind: String?) -> [Json] {
@@ -1220,6 +1229,10 @@ public enum Design {
 			let code = group(store, words, named, piped)
 			if code == 0, !words.isEmpty { Base.notify("design", Tasks.main) }
 			return code
+		case "tag":
+			let code = tag(store, words, named, piped)
+			if code == 0, ["add", "drop"].contains(words.first ?? "") { Base.notify("design", Tasks.main) }
+			return code
 		case "find": return seek(store, words, named, piped)
 		case "export":
 			guard words.count == 2 else { return Base.fail(usage, 2) }
@@ -1322,7 +1335,7 @@ public enum Design {
 			Base.say(piped ? Base.text(found) : lines(found).joined(separator: "\n"))
 			return 0
 		case "", "--json", "show":
-			let found = dump(store)
+			let found = dump(store, Index.graph())
 			if piped {
 				Base.say(Base.text(found))
 				return 0

@@ -7,7 +7,6 @@ struct Flow: View {
 	@ObservedObject var model: Model
 	@ObservedObject var studio: Studio
 	@ObservedObject var lens: Lens
-	var dock: CGFloat = 0
 	@State private var held: [Int] = []
 	@State private var pulled = CGSize.zero
 	@State private var from: CGSize?
@@ -20,6 +19,8 @@ struct Flow: View {
 	@State private var wheel: Any?
 	@State private var reading = false
 	@State private var heading = 0
+	@State private var drawing: CGRect?
+	@State private var tall: CGFloat = 120
 	@FocusState private var typing: Bool
 
 	struct Drawn {
@@ -30,6 +31,7 @@ struct Flow: View {
 		let sheet: Atlas.Sheet
 		let rest: [Int: CGRect]
 		let world: [Int: CGRect]
+		let narrowed: Bool
 	}
 
 	struct Tile {
@@ -42,7 +44,7 @@ struct Flow: View {
 	typealias Said = (name: Bool, tie: Bool)
 
 	var key: String {
-		"\(studio.root)#\(studio.board)#\(studio.shown.isEmpty)#\(studio.lit.sorted())"
+		"\(studio.root)#\(studio.board)#\(studio.shown.isEmpty)#\(studio.lit.sorted())#\(studio.marked.sorted())"
 	}
 
 	var crown: CGFloat {
@@ -59,12 +61,14 @@ struct Flow: View {
 
 	func scene() -> Drawn {
 		let lit = studio.isolated
+		let narrowed = studio.narrowed
 		var shots = studio.shown
 		var joins = studio.joins
 		var tints: [Join: Int] = [:]
-		if !lit.isEmpty {
+		if narrowed {
 			let chart = studio.chart
-			let held = Set(lit.flatMap(\.screens))
+			let tagged = Design.tagged(studio.marked, chart)
+			let held = tagged.union(lit.flatMap(\.screens))
 			shots = shots.filter { held.contains($0.id) }.map { shot in
 				var one = shot
 				one.place = nil
@@ -79,12 +83,14 @@ struct Flow: View {
 					joins.append(join)
 				}
 			}
+			let drawn = Set(joins)
+			joins += studio.joins.filter { tagged.contains($0.from) && tagged.contains($0.to) && !drawn.contains($0) }
 		}
 		let sheet = Atlas.lay(shots, joins, studio.clusters)
 		let rest = settled(shots, sheet)
 		var world = rest
 		for id in held { world[id] = rest[id]?.offsetBy(dx: pulled.width, dy: pulled.height) }
-		return Drawn(shots: shots, joins: joins, lit: lit, tints: tints, sheet: sheet, rest: rest, world: world)
+		return Drawn(shots: shots, joins: joins, lit: lit, tints: tints, sheet: sheet, rest: rest, world: world, narrowed: narrowed)
 	}
 
 	func settled(_ shots: [Shot], _ sheet: Atlas.Sheet) -> [Int: CGRect] {
@@ -116,7 +122,7 @@ struct Flow: View {
 
 	func fit(_ spots: [Int: CGRect]) {
 		guard !spots.isEmpty, lens.stage.width > 0 else { return }
-		lens.show(bounds(Array(spots.values)), dock, side)
+		lens.show(bounds(Array(spots.values)), side)
 		lens.framed = key
 	}
 
@@ -127,8 +133,8 @@ struct Flow: View {
 
 	func reveal(_ ids: [Int], _ picked: Int) {
 		var made = scene()
-		if !studio.lit.isEmpty, !ids.allSatisfy({ made.world[$0] != nil }) {
-			studio.lit = []
+		if studio.narrowed, !ids.allSatisfy({ made.world[$0] != nil }) {
+			studio.widen()
 			made = scene()
 		}
 		studio.at = studio.shown.firstIndex { $0.id == picked } ?? -1
@@ -136,7 +142,7 @@ struct Flow: View {
 		renaming = 0
 		let spots = ids.compactMap { made.world[$0] }
 		guard !spots.isEmpty, lens.stage.width > 0 else { return }
-		lens.centre(bounds(spots), dock, side)
+		lens.centre(bounds(spots), side)
 		lens.framed = key
 	}
 
@@ -154,6 +160,32 @@ struct Flow: View {
 		studio.at = studio.shown.firstIndex { $0.id == shot.id } ?? -1
 		chosen = nil
 		if renaming != shot.id { renaming = 0 }
+		if studio.boxing != shot.id { studio.boxing = 0 }
+	}
+
+	func write(_ shot: Shot, _ box: CGRect?) {
+		select(shot)
+		studio.tagging = nil
+		studio.boxing = 0
+		studio.writing = Writing(image: shot.id, box: box)
+	}
+
+	func arm(_ shot: Shot) {
+		select(shot)
+		studio.writing = nil
+		studio.tagging = nil
+		studio.boxing = studio.boxing == shot.id ? 0 : shot.id
+	}
+
+	func label(_ on: Tagging) {
+		studio.writing = nil
+		studio.boxing = 0
+		studio.tagging = on
+	}
+
+	func discard() {
+		model.pulse.draft = ""
+		studio.writing = nil
 	}
 
 	func open(_ shot: Shot) {
@@ -279,6 +311,9 @@ struct Flow: View {
 				if head.width >= 130, states > 0 {
 					Text(states == 1 ? "1 state" : "\(states) states").font(.system(size: size - 1)).foregroundStyle(Ink.dim).lineLimit(1)
 				}
+				if head.width >= 130, !group.tags.isEmpty {
+					Legend.chips(group.tags, size - 2)
+				}
 			}
 			.frame(width: head.width, height: head.height, alignment: .leading)
 			.clipped()
@@ -298,6 +333,7 @@ struct Flow: View {
 					title = group.name
 					heading = group.number
 				}
+				Button("Tags…") { label(Tagging(kind: .group, id: group.number)) }
 				Button("Lay Out Again") { tile.family.forEach { studio.place($0, nil) } }
 					.disabled(lit || !studio.shown.contains { tile.family.contains($0.id) && $0.place != nil })
 			}
@@ -444,6 +480,61 @@ struct Flow: View {
 		.clipped()
 	}
 
+	func flag(_ pin: Pin) -> some View {
+		HStack(spacing: 3) {
+			Text(pin.title).font(.system(size: 9.5, weight: .bold)).monospacedDigit().foregroundStyle(Color.white).lineLimit(1)
+				.padding(.horizontal, 4).background(Capsule().fill(Color.black.opacity(0.65))).overlay(Capsule().strokeBorder(pin.tint, lineWidth: 1.5)).fixedSize()
+			if pin.after > 0 {
+				Text("Compare").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.white).padding(.horizontal, 5).background(Capsule().fill(Ink.accent)).fixedSize()
+					.contentShape(Capsule()).cursor(.pointingHand).onTapGesture { studio.against = pin.id }
+			}
+		}
+		.tip(pin.told)
+	}
+
+	func comments(_ shot: Shot, _ spot: CGRect) -> some View {
+		ZStack(alignment: .topLeading) {
+			ForEach(shot.pins.filter { !$0.whole }) { pin in
+				Rectangle().strokeBorder(pin.tint, lineWidth: pin.tool == "marker" ? 0 : 1.5)
+					.background(pin.tool == "marker" ? Ink.warn.opacity(0.35) : pin.tint.opacity(0.1))
+					.frame(width: max(6, pin.frame.width * spot.width), height: max(6, pin.frame.height * spot.height))
+					.offset(x: pin.frame.minX * spot.width, y: pin.frame.minY * spot.height)
+					.allowsHitTesting(false)
+			}
+			ForEach(shot.pins.filter { !$0.whole }) { pin in
+				flag(pin).offset(x: pin.frame.minX * spot.width, y: pin.frame.minY * spot.height)
+			}
+			VStack(alignment: .trailing, spacing: 2) {
+				ForEach(shot.pins.filter(\.whole).prefix(max(1, Int(spot.height / 20)))) { flag($0) }
+			}
+			.padding(2)
+			.frame(width: spot.width, height: spot.height, alignment: .bottomTrailing)
+		}
+		.frame(width: spot.width, height: spot.height, alignment: .topLeading)
+		.clipped()
+	}
+
+	func dashed(_ box: CGRect, _ spot: CGRect) -> some View {
+		Rectangle().strokeBorder(Ink.accent, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+			.frame(width: box.width * spot.width, height: box.height * spot.height)
+			.offset(x: box.minX * spot.width, y: box.minY * spot.height)
+			.allowsHitTesting(false)
+	}
+
+	func pencil(_ shot: Shot, _ spot: CGRect) -> some View {
+		func drawn(_ drag: DragGesture.Value) -> CGRect {
+			let a = CGPoint(x: min(max(drag.startLocation.x / spot.width, 0), 1), y: min(max(drag.startLocation.y / spot.height, 0), 1))
+			let b = CGPoint(x: min(max(drag.location.x / spot.width, 0), 1), y: min(max(drag.location.y / spot.height, 0), 1))
+			return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+		}
+		return Color.clear.contentShape(Rectangle()).cursor(.crosshair)
+			.highPriorityGesture(DragGesture(minimumDistance: 2).onChanged { drawing = drawn($0) }.onEnded { drag in
+				let box = drawn(drag)
+				drawing = nil
+				if box.width > 0.005, box.height > 0.005 { write(shot, box) }
+			})
+	}
+
 	func node(_ shot: Shot, _ spot: CGRect, _ word: String?, _ spots: [Int: CGRect], _ current: Bool, _ lit: [Design.Flow], _ said: Said, _ ids: [Int], _ rest: [Int: CGRect]) -> some View {
 		let head = lip(shot, spot, said)
 		let pointed = over == shot.id || wire.map { $0.from != shot.id && spot.contains($0.to) } == true
@@ -468,22 +559,46 @@ struct Flow: View {
 					}
 				}
 				.overlay(alignment: .bottomTrailing) {
-					if !shot.pins.isEmpty, spot.width >= 30 {
+					if !shot.pins.isEmpty, spot.width >= 30, spot.width < 120 {
 						Label("\(shot.pins.count)", systemImage: "pin").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.white)
 							.padding(.horizontal, 4).background(Capsule().fill(Color.black.opacity(0.55))).padding(2)
 					}
+				}
+				.overlay(alignment: .bottomLeading) {
+					if !shot.tags.isEmpty, spot.width >= 60 {
+						Legend.chips(shot.tags).padding(2)
+							.frame(maxWidth: shot.pins.isEmpty ? spot.width : spot.width * 0.6, alignment: .leading).clipped()
+							.allowsHitTesting(false)
+					}
+				}
+				.overlay(alignment: .topLeading) {
+					if !shot.pins.isEmpty, spot.width >= 120 { comments(shot, spot) }
+				}
+				.overlay(alignment: .topLeading) {
+					if studio.boxing == shot.id { pencil(shot, spot) }
+				}
+				.overlay(alignment: .topLeading) {
+					if let box = studio.boxing == shot.id ? drawing : studio.writing?.image == shot.id ? studio.writing?.box : nil { dashed(box, spot) }
 				}
 				.contentShape(Rectangle())
 				.onHover { over = $0 ? shot.id : over == shot.id ? 0 : over }
 				.onTapGesture(count: 2) { open(shot) }
 				.onTapGesture { select(shot) }
-				.gesture(pull(ids, rest), including: lit.isEmpty ? .all : .subviews)
+				.gesture(pull(ids, rest), including: studio.narrowed ? .subviews : .all)
 				.cursor(held.contains(shot.id) ? .closedHand : .pointingHand)
-				.tip("\(shot.name)  \(shot.width)×\(shot.height)" + (studio.tied[shot.id].map { "\nDrawn by \($0.name)" } ?? "") + (shot.note.isEmpty ? "" : "\n" + shot.note))
+				.tip("\(shot.name)  \(shot.width)×\(shot.height)" + (studio.tied[shot.id].map { "\nDrawn by \($0.name)" } ?? "") + (shot.note.isEmpty ? "" : "\n" + shot.note) + shot.pins.map { "\n" + $0.told }.joined())
 				.contextMenu {
 					Button("Open") { open(shot) }
 					Button("Rename") { rename(shot) }
-					Button("Comment on It") { select(shot) }
+					Button("Comment on It") { write(shot, nil) }
+					Button("Comment on a Box") { arm(shot) }
+					ForEach(shot.pins.filter { $0.after > 0 }) { pin in
+						Button("Compare Comment \(pin.n)") { studio.against = pin.id }
+					}
+					Button("Tags…") {
+						select(shot)
+						label(Tagging(kind: .screen, id: shot.id))
+					}
 					ForEach(studio.joins.filter { $0.from == shot.id }, id: \.to) { join in
 						Button("Unlink from " + name(join.to)) { studio.join(join.from, join.to, true) }
 					}
@@ -516,7 +631,7 @@ struct Flow: View {
 								if let found = spots.first(where: { $0.key != shot.id && $0.value.contains(drag.location) }) { studio.join(shot.id, found.key, false) }
 								wire = nil
 							})
-							.tip("Drag to a screen to link \(shot.name) to it; the field below is the label")
+							.tip("Drag to a screen to link \(shot.name) to it; click the link to label it")
 					}
 				}
 		}
@@ -526,6 +641,9 @@ struct Flow: View {
 	func bar(_ shot: Shot, _ spot: CGRect) -> some View {
 		let above = spot.minY - min(Atlas.head * lens.unit, 34) - (studio.clusters.isEmpty ? 0 : crown) - 14
 		return HStack(spacing: 2) {
+			Icon(name: "text.bubble", size: 10, tip: "Comment on the whole of \(shot.name)") { write(shot, nil) }
+			Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
+			Icon(name: "tag", size: 10, tip: "Add or remove the tags of \(shot.name)") { label(Tagging(kind: .screen, id: shot.id)) }
 			Icon(name: "arrow.up.left.and.arrow.down.right", size: 10, tip: "Open \(shot.name) to select or highlight a spot") { open(shot) }
 			Icon(name: "pencil", size: 10, tip: "Rename \(shot.name)") { rename(shot) }
 			Icon(name: "trash", size: 10, tip: "Remove \(shot.name) from the board") { remove(shot) }
@@ -535,6 +653,43 @@ struct Flow: View {
 		.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
 		.fixedSize()
 		.position(x: spot.midX, y: above > 12 ? above : spot.maxY + 14)
+	}
+
+	func writer(_ writing: Writing) -> some View {
+		VStack(alignment: .leading, spacing: 4) {
+			HStack(spacing: 4) {
+				Text(Design.plain(name(writing.image)) + (writing.box == nil ? ", the whole screen" : ", the box")).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
+				Spacer(minLength: 4)
+				Icon(name: "xmark", size: 10, tip: "Discard the comment, Escape") { discard() }
+			}
+			Draft(pulse: model.pulse, hint: "Write the comment", deep: 0, now: true)
+			if !studio.tasking {
+				Text("Tasks are off for this project, so there is no AI comment").font(.system(size: 10)).foregroundStyle(Ink.warn)
+			}
+			HStack(spacing: 4) {
+				Icon(name: "paperplane", tip: "Send the text to the Claude Code session of this project, with this screen") {
+					model.askDesign()
+					if model.pulse.draft.isEmpty { studio.writing = nil }
+				}
+				Spacer(minLength: 4)
+				Pill(title: "Comment", on: false) { studio.pin(false) }.tip("Keep the comment on the screen, without a task")
+				Pill(title: "AI Comment", on: studio.tasking) { studio.pin(true) }.tip(studio.tasking ? "Keep the comment and store it as a task" : "Tasks are off for this project: slyed project on tasks turns them on")
+			}
+		}
+		.modifier(Composer(deep: 0))
+	}
+
+	func floating<Content: View>(_ anchor: CGRect, _ size: CGSize, @ViewBuilder _ content: () -> Content) -> some View {
+		let wide = min(320, max(220, size.width * 0.3))
+		let below = anchor.maxY + 8
+		let top = below + tall <= size.height - 8 ? below : anchor.minY - tall - 8
+		return content()
+			.frame(width: wide)
+			.fixedSize(horizontal: false, vertical: true)
+			.background(GeometryReader { box in
+				Color.clear.onAppear { tall = box.size.height }.onChange(of: box.size.height) { _, now in tall = now }
+			})
+			.offset(x: min(max(anchor.minX, side + 8), max(side + 8, size.width - wide - 8)), y: min(max(top, 8), max(8, size.height - tall - 8)))
 	}
 
 	func wheeled(_ event: NSEvent) -> NSEvent? {
@@ -588,7 +743,7 @@ struct Flow: View {
 		let headed = tiles.compactMap { tile in tile.group.map { (group: $0, tile: tile) } }
 		let titles = Dictionary(headed.compactMap { one in shots.first { $0.id == one.tile.family.first }.map { ($0.id, said($0, one.group, one.tile.head.width)) } }, uniquingKeysWith: { first, _ in first })
 		let families = Dictionary(sheet.families.compactMap { family in family.first.map { ($0, family) } }, uniquingKeysWith: { first, _ in first })
-		let marks = lens.unit >= 24 || !made.lit.isEmpty && lens.unit >= 12 ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + headed.map { CGRect(x: $0.tile.head.minX, y: $0.tile.head.minY, width: min($0.tile.head.width, 180), height: $0.tile.head.height) }) : []
+		let marks = lens.unit >= 24 || made.narrowed && lens.unit >= 12 ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + headed.map { CGRect(x: $0.tile.head.minX, y: $0.tile.head.minY, width: min($0.tile.head.width, 180), height: $0.tile.head.height) }) : []
 		return ZStack(alignment: .topLeading) {
 			Rectangle().fill(Color.clear).contentShape(Rectangle()).cursor(from == nil ? .openHand : .closedHand)
 				.gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("board")).onChanged { drag in
@@ -602,6 +757,7 @@ struct Flow: View {
 					chosen = nil
 					renaming = 0
 					heading = 0
+					studio.boxing = 0
 				}
 			frames(tiles)
 			strokes(seen.filter { one in !lit.contains { $0.join == one.join } }, false, look)
@@ -612,7 +768,7 @@ struct Flow: View {
 				}
 			}
 			ForEach(headed, id: \.group.number) { one in
-				banner(one.group, one.tile, made.rest, !made.lit.isEmpty)
+				banner(one.group, one.tile, made.rest, made.narrowed)
 					.opacity(hot.map { found in one.group.screens.contains { found.contains($0) } } == false ? 0.3 : 1)
 			}
 			strokes(lit, true, look)
@@ -631,11 +787,20 @@ struct Flow: View {
 					chip(mark.join, mark.at, lit.contains { $0.join == mark.join }, look(mark.join), made.tints[mark.join] != nil)
 				}
 			}
-			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held.isEmpty, wire == nil, renaming == 0, chosen == nil {
+			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held.isEmpty, wire == nil, renaming == 0, chosen == nil, studio.writing == nil, studio.tagging == nil {
 				bar(shot, spot)
 			}
 			if let chosen, let line = lines.first(where: { $0.join == chosen }) {
 				editor(chosen, marks.first { $0.join == chosen }?.at ?? line.curve.point(0.5), size)
+			}
+			if let writing = studio.writing, let spot = spots[writing.image] {
+				let box = writing.box ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+				floating(CGRect(x: spot.minX + box.minX * spot.width, y: spot.minY + box.minY * spot.height, width: box.width * spot.width, height: box.height * spot.height), size) { writer(writing) }
+					.id(writing.image)
+			}
+			if let on = studio.tagging, !on.listed, let anchor = on.kind == .screen ? spots[on.id] : headed.first(where: { $0.group.number == on.id })?.tile.head {
+				floating(anchor, size) { Tagger(studio: studio, on: on) }
+					.id("\(on.kind) \(on.id)")
 			}
 			if shots.isEmpty {
 				Text(studio.boards.contains { $0.kind == "screens" } ? "Nothing on this panel. Drop images or html files here, or let an agent run slyed design shot." : "No wireframe yet. Make one from the panel menu, or let an agent run slyed design shot.")
@@ -660,7 +825,6 @@ struct Flow: View {
 		}
 		.onChange(of: key) { _, _ in if lens.framed != key { fit(world) } }
 		.onChange(of: studio.folded) { _, _ in if !lens.moved { fit(world) } }
-		.onChange(of: dock) { was, _ in if was == 0, !lens.moved { fit(world) } }
 		.onChange(of: lens.wanted) { _, _ in fit(world) }
 	}
 

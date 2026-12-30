@@ -6,7 +6,6 @@ struct DesignSection: View {
 	@ObservedObject var model: Model
 	@ObservedObject var studio: Studio
 	@StateObject private var sight = Sight()
-	@State private var dock: CGFloat = 0
 
 	func chip(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
 		Text(text).font(.system(size: 9.5, weight: .medium)).foregroundStyle(on ? Color.white : Ink.dim)
@@ -120,10 +119,10 @@ struct DesignSection: View {
 						.background(pin.tool == "marker" ? Ink.warn.opacity(0.35) : pin.tint.opacity(0.12))
 						.frame(width: max(8, pin.frame.width * wide), height: max(8, pin.frame.height * tall))
 						.overlay(alignment: .topLeading) {
-							Text(pin.task > 0 ? "\(pin.n) · #\(pin.task)" : "\(pin.n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color.white).padding(.horizontal, 4).background(Capsule().fill(pin.tint)).offset(x: -6, y: -8)
+							Text(pin.title).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color.white).padding(.horizontal, 4).background(Capsule().fill(pin.tint)).offset(x: -6, y: -8)
 						}
 						.offset(x: pin.frame.minX * wide, y: pin.frame.minY * tall)
-						.tip("\(pin.n) \(pin.status)" + (pin.task > 0 ? ", task \(pin.task)" : "") + ": \(pin.text)")
+						.tip(pin.told)
 				}
 				if let region = studio.region {
 					Rectangle().strokeBorder(Ink.accent, style: StrokeStyle(lineWidth: studio.tool == "marker" ? 0 : 2, dash: [5, 3]))
@@ -197,7 +196,10 @@ struct DesignSection: View {
 									Text(pin.status == "present" ? "still present" : pin.status == "partial" ? "partly resolved" : pin.status).font(.system(size: 11)).foregroundStyle(pin.tint)
 									Text("round \(pin.round)").font(.system(size: 10)).foregroundStyle(Ink.dim)
 										if pin.task > 0 {
-											Text("task \(pin.task)").font(.system(size: 10)).foregroundStyle(Ink.accent)
+											Text("task \(pin.task) \(pin.state)").font(.system(size: 10)).foregroundStyle(Ink.accent)
+										}
+										if pin.after > 0 {
+											Pill(title: "Compare", on: false) { studio.against = pin.id }
 										}
 								}
 								Text(pin.text).font(.system(size: 12))
@@ -372,7 +374,7 @@ struct DesignSection: View {
 							return true
 						}
 				default:
-					if studio.opened > 0 { large } else { Flow(model: model, studio: studio, lens: studio.lens, dock: dock) }
+					if studio.opened > 0 { large } else { Flow(model: model, studio: studio, lens: studio.lens) }
 				}
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -382,49 +384,51 @@ struct DesignSection: View {
 			if studio.part == "canvas" {
 				Enlarger(sight: sight, model: model, step: { sight.zoom = $0 == 0 ? 1 : min(4, max(0.25, sight.zoom * (1 + $0 * 4))) }, noun: "canvas")
 			}
-			VStack(spacing: 4) {
-				Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen" : studio.part == "flow" ? (studio.focus > 0 ? "A comment to save as a task, or a link label" : "Click a screen to comment on it") : "A message for the Claude Code session of this project", deep: 0)
-				HStack(spacing: 2) {
-					if !["spec", "canvas", "flow"].contains(studio.part) {
-						Icon(name: "chevron.up", tip: "Previous, ⌥↑") { model.stepDesign(false) }
-						Icon(name: "chevron.down", tip: "Next, ⌥↓") { model.stepDesign(true) }
-					}
-					Spacer(minLength: 6)
-					Verdict(accept: false, on: false, tip: "Send the text to the Claude Code session of this project, with the board and what is in focus", symbol: "paperplane") { model.askDesign() }
-						.padding(.trailing, 6)
-					if studio.opened > 0, ["grid", "flow"].contains(studio.part) {
-						Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection, or on the whole screen, as a task", symbol: "pin") { studio.pin() }
-					} else if studio.focus > 0, ["flow", "canvas"].contains(studio.part) {
-						Verdict(accept: true, on: false, tip: "Save the comment in the field on this screen as a task", symbol: "pin") { studio.pin() }
-					} else if studio.part == "spec" {
-						Verdict(accept: true, on: false, tip: "Keep the spec; agents read it with slyed design get") { studio.keep() }
-					} else if let pin {
-						Verdict(accept: false, on: pin.status == "unverified", tip: "Unverified", symbol: "questionmark") { studio.finding(pin.id, "unverified") }
+			if studio.part != "flow" || studio.opened > 0 {
+				VStack(spacing: 4) {
+					Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen" : "A message for the Claude Code session of this project", deep: 0)
+					HStack(spacing: 2) {
+						if !["spec", "canvas", "flow"].contains(studio.part) {
+							Icon(name: "chevron.up", tip: "Previous, ⌥↑") { model.stepDesign(false) }
+							Icon(name: "chevron.down", tip: "Next, ⌥↓") { model.stepDesign(true) }
+						}
+						Spacer(minLength: 6)
+						Verdict(accept: false, on: false, tip: "Send the text to the Claude Code session of this project, with the board and what is in focus", symbol: "paperplane") { model.askDesign() }
 							.padding(.trailing, 6)
-						Verdict(accept: false, on: pin.status == "partial", tip: "Partly resolved", symbol: "circle.lefthalf.filled") { studio.finding(pin.id, "partial") }
-							.padding(.trailing, 6)
-						Verdict(accept: false, on: pin.status == "present", tip: "Still present, ⌥↩") { model.judgeDesign("rejected") }
-							.padding(.trailing, 6)
-						Verdict(accept: true, on: pin.status == "resolved", tip: "Resolved, ⌘↩") { model.judgeDesign("accepted") }
-					} else if let concept {
-						Verdict(accept: false, on: false, tip: "Leave \(concept.name) out of the comparison, ⌥↩") { model.judgeDesign("rejected") }
-							.padding(.trailing, 6)
-						Verdict(accept: true, on: concept.chosen, tip: "Choose \(concept.name), the spec is built from it, ⌘↩") { model.judgeDesign("accepted") }
-					} else if let shot {
-						let held = studio.current?.takes[shot.id] != nil
-						Verdict(accept: false, on: false, tip: "Save the comment in the field on image \(studio.at + 1) as a task", symbol: "pin") { studio.pin() }
-							.padding(.trailing, 6)
-						Verdict(accept: false, on: false, tip: "Leave image \(studio.at + 1) out of the concept, with the note, ⌥↩") { model.judgeDesign("rejected") }
-							.padding(.trailing, 6)
-						Verdict(accept: true, on: held, tip: "Pick image \(studio.at + 1) into " + (studio.current?.name ?? "a new concept") + ", with the note, ⌘↩") { model.judgeDesign("accepted") }
+						if studio.opened > 0, ["grid", "flow"].contains(studio.part) {
+							Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection, or on the whole screen, as a task", symbol: "pin") { studio.pin(true) }
+						} else if studio.focus > 0, studio.part == "canvas" {
+							Verdict(accept: true, on: false, tip: "Save the comment in the field on this screen as a task", symbol: "pin") { studio.pin(true) }
+						} else if studio.part == "spec" {
+							Verdict(accept: true, on: false, tip: "Keep the spec; agents read it with slyed design get") { studio.keep() }
+						} else if let pin {
+							Verdict(accept: false, on: pin.status == "unverified", tip: "Unverified", symbol: "questionmark") { studio.finding(pin.id, "unverified") }
+								.padding(.trailing, 6)
+							Verdict(accept: false, on: pin.status == "partial", tip: "Partly resolved", symbol: "circle.lefthalf.filled") { studio.finding(pin.id, "partial") }
+								.padding(.trailing, 6)
+							Verdict(accept: false, on: pin.status == "present", tip: "Still present, ⌥↩") { model.judgeDesign("rejected") }
+								.padding(.trailing, 6)
+							Verdict(accept: true, on: pin.status == "resolved", tip: "Resolved, ⌘↩") { model.judgeDesign("accepted") }
+						} else if let concept {
+							Verdict(accept: false, on: false, tip: "Leave \(concept.name) out of the comparison, ⌥↩") { model.judgeDesign("rejected") }
+								.padding(.trailing, 6)
+							Verdict(accept: true, on: concept.chosen, tip: "Choose \(concept.name), the spec is built from it, ⌘↩") { model.judgeDesign("accepted") }
+						} else if let shot {
+							let held = studio.current?.takes[shot.id] != nil
+							Verdict(accept: false, on: false, tip: "Save the comment in the field on image \(studio.at + 1) as a task", symbol: "pin") { studio.pin(true) }
+								.padding(.trailing, 6)
+							Verdict(accept: false, on: false, tip: "Leave image \(studio.at + 1) out of the concept, with the note, ⌥↩") { model.judgeDesign("rejected") }
+								.padding(.trailing, 6)
+							Verdict(accept: true, on: held, tip: "Pick image \(studio.at + 1) into " + (studio.current?.name ?? "a new concept") + ", with the note, ⌘↩") { model.judgeDesign("accepted") }
+						}
 					}
 				}
+				.modifier(Composer(deep: 0))
+				.frame(width: min(560, max(380, (box.size.width + (model.bare ? 0 : model.width + 16) + 20) * 0.36)) - 20)
 			}
-			.modifier(Composer(deep: 0))
-			.frame(width: min(560, max(380, (box.size.width + (model.bare ? 0 : model.width + 16) + 20) * 0.36)) - 20)
-			.background(GeometryReader { composer in
-				Color.clear.onAppear { dock = composer.size.height }.onChange(of: composer.size.height) { _, tall in dock = tall }
-			})
+			}
+			if let held = studio.versus {
+				Compare(studio: studio, pin: held)
 			}
 		}
 		}

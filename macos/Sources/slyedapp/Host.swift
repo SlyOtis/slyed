@@ -2510,10 +2510,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				let id = one["id"] as? Int ?? 0
 				let pins = (one["pins"] as? [[String: Any]] ?? []).map { pin in
 					Pin(id: pin["id"] as? Int ?? 0, image: id, n: pin["n"] as? Int ?? 0, frame: CGRect(x: (pin["x"] as? NSNumber)?.doubleValue ?? 0, y: (pin["y"] as? NSNumber)?.doubleValue ?? 0, width: (pin["w"] as? NSNumber)?.doubleValue ?? 0, height: (pin["h"] as? NSNumber)?.doubleValue ?? 0),
-						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0)
+						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0, state: pin["state"] as? String ?? "", after: pin["after"] as? Int ?? 0)
 				}
 				return Shot(id: id, board: one["board"] as? Int ?? 0, name: one["name"] as? String ?? "", source: one["source"] as? String ?? "", width: one["width"] as? Int ?? 1, height: one["height"] as? Int ?? 1,
-					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } })
+					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } }, tags: one["tags"] as? [String] ?? [])
 			}
 			let concepts = (found?["concepts"] as? [[String: Any]] ?? []).map { one -> Concept in
 				var takes: [Int: [String]] = [:]
@@ -2541,7 +2541,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					studio.leaves = [:]
 					studio.root = drawn.root
 					studio.opened = 0
-					studio.lit = []
+					studio.widen()
+					studio.shut()
 					studio.query = ""
 				}
 				studio.joins = joins
@@ -2622,9 +2623,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func joinDesign(_ from: Int, _ to: Int, _ drop: Bool) {
-		let label = drop ? "" : model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-		if !drop { model.pulse.draft = "" }
-		design(["link", String(from), String(to)] + (drop ? ["--drop"] : ["--label", label])) { _ in self.loadDesign() }
+		design(["link", String(from), String(to)] + (drop ? ["--drop"] : [])) { _ in self.loadDesign() }
 	}
 
 	func pasted(_ data: Data?) -> String? {
@@ -2720,10 +2719,13 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			return
 		}
 		let studio = model.studio
-		let shot = studio.part == "grid" && studio.at >= 0 && studio.at < studio.shown.count ? studio.shown[studio.at] : nil
+		let shot = studio.writing.flatMap { writing in studio.shots.first { $0.id == writing.image } } ?? (studio.part == "grid" && studio.at >= 0 && studio.at < studio.shown.count ? studio.shown[studio.at] : nil)
 		var message = "Message from Slyed on the design board \"" + (studio.mood?.name ?? "") + "\" of " + designed + ", " + studio.part + ". " + asked
 		if let shot {
 			message += "\nImage in focus: \(shot.id) " + shot.name + ", read with slyed design show."
+		}
+		if let box = studio.writing?.box {
+			message += "\nBox on it, as fractions of the image: " + String(format: "x %.3f y %.3f w %.3f h %.3f", box.minX, box.minY, box.width, box.height)
 		}
 		if let current = studio.current {
 			message += "\nConcept in focus: " + current.name
@@ -2781,12 +2783,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		design(args) { _ in self.loadDesign() }
 	}
 
-	func pinDesign() {
+	func pinDesign(_ ai: Bool) {
 		let studio = model.studio
 		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-		let image = studio.focus
-		let whole = studio.opened == 0 || studio.region == nil
-		guard image > 0, let region = whole ? CGRect(x: 0, y: 0, width: 1, height: 1) : studio.region, region.width > 0.005, region.height > 0.005 else {
+		let writing = studio.writing
+		let image = writing?.image ?? studio.focus
+		let drawn = writing != nil ? writing?.box : studio.opened == 0 ? nil : studio.region
+		let region = drawn ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+		guard image > 0, region.width > 0.005, region.height > 0.005 else {
 			model.status = "pick an image or a screen first, or select the spot on an opened one"
 			return
 		}
@@ -2794,9 +2798,28 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			model.status = "write the comment in the field first"
 			return
 		}
+		guard !ai || studio.tasking else {
+			model.status = "tasks are off for " + model.short(designed) + ", so there is no AI comment; slyed project on tasks turns them on"
+			return
+		}
+		let tool = drawn == nil || writing != nil ? "box" : studio.tool
 		model.pulse.draft = ""
 		studio.region = nil
-		design(["comment", String(image), "--tool", whole ? "box" : studio.tool, "--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
+		studio.writing = nil
+		design([ai ? "comment" : "pin", String(image)] + (ai ? ["--tool", tool] : []) + ["--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
+	}
+
+	func designKey(_ event: NSEvent) -> Bool {
+		let studio = model.studio
+		let writing = studio.writing != nil
+		if event.keyCode == 53 {
+			guard studio.shut() else { return false }
+			if writing { model.pulse.draft = "" }
+			return true
+		}
+		guard writing || studio.tagging != nil || studio.against > 0, struck("accept", event) || struck("reject", event) else { return false }
+		if writing, struck("accept", event) { pinDesign(false) }
+		return true
 	}
 
 	func roundDesign() {
@@ -2871,8 +2894,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		default:
 			guard studio.at >= 0, studio.at < studio.shown.count else { return }
 			let shot = studio.shown[studio.at]
-			let note = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-			model.pulse.draft = ""
+			let note = studio.part == "flow" ? "" : model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+			if studio.part != "flow" { model.pulse.draft = "" }
 			let name = studio.current?.name ?? "Concept \(studio.concepts.count + 1)"
 			let ids = (studio.picked.count > 1 ? studio.picked : [shot.id]).map(String.init).joined(separator: ",")
 			design(["concept", name, accepted ? "--add" : "--remove", ids]) { done in
@@ -5878,6 +5901,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				self.sidebar(nil)
 				return nil
 			}
+			if self.model.screen == "design", !self.model.reviewing, !self.model.questioning, !self.model.questionsOpen, self.model.palette.isEmpty, self.model.talk == nil, !self.model.boardOpen, !self.model.kitOpen, !self.model.memoryOpen, self.designKey(event) {
+				return nil
+			}
 			if let slate = self.sheet.slate, self.win.firstResponder === slate {
 				if self.struck("accept", event) {
 					self.sheet.settle(true)
@@ -6113,7 +6139,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.make = { [unowned self] in self.makeConcept() }
 		model.studio.take = { [unowned self] in self.takeDesign($0, $1, $2) }
 		model.studio.finding = { [unowned self] in self.findingDesign($0, $1) }
-		model.studio.pin = { [unowned self] in self.pinDesign() }
+		model.studio.pin = { [unowned self] in self.pinDesign($0) }
 		model.studio.page = { [unowned self] in self.pageDesign() }
 		model.studio.join = { [unowned self] in self.joinDesign($0, $1, $2) }
 		model.studio.move = { [unowned self] id, spot in self.design(["move", String(id)] + (spot.map { ["--x", String(format: "%.4f", $0.x), "--y", String(format: "%.4f", $0.y)] } ?? ["auto"])) }

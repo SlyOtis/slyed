@@ -4,16 +4,21 @@ import SwiftUI
 
 final class Studio: ObservableObject {
 	static let takes = ["palette", "type", "layout", "motion", "components"]
+	static let starters = ["flag", "todo", "question", "blocker"]
 	@Published var store = ""
 	@Published var boards: [Mood] = []
 	@Published var shots: [Shot] = []
 	@Published var concepts: [Concept] = []
 	@Published var board = 0
-	@Published var part = "flow"
+	@Published var part = "flow" {
+		didSet { if part != oldValue { shut() } }
+	}
 	@Published var at = -1
 	@Published var picked: Set<Int> = []
 	@Published var zoom = 150.0
-	@Published var opened = 0
+	@Published var opened = 0 {
+		didSet { if opened != oldValue { shut() } }
+	}
 	@Published var region: CGRect?
 	@Published var concept = 0
 	@Published var compare: Set<Int> = []
@@ -36,6 +41,12 @@ final class Studio: ObservableObject {
 	@Published var query = ""
 	@Published var folded = false
 	@Published var hunting = false
+	@Published var writing: Writing?
+	@Published var boxing = 0
+	@Published var tagging: Tagging?
+	@Published var against = 0
+	@Published var marked: Set<String> = []
+	@Published var tasking = true
 	var edit: ([String]) -> Void = { _ in }
 	let lens = Lens()
 	var leaves: [Int: Leaf] = [:]
@@ -55,7 +66,7 @@ final class Studio: ObservableObject {
 	var make: () -> Void = {}
 	var take: (Int, Int, [String]) -> Void = { _, _, _ in }
 	var finding: (Int, String) -> Void = { _, _ in }
-	var pin: () -> Void = {}
+	var pin: (Bool) -> Void = { _ in }
 	var round: () -> Void = {}
 	var keep: () -> Void = {}
 	var remove: () -> Void = {}
@@ -76,7 +87,48 @@ final class Studio: ObservableObject {
 	var chart: Design.Chart {
 		let held = shots.filter { $0.board == board }
 		let names = Dictionary(held.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-		return Design.Chart(names: names, hops: joins.filter { names[$0.from] != nil }.map { Design.Hop(from: $0.from, to: $0.to, label: $0.label) }, groups: clusters, flows: routes)
+		return Design.Chart(names: names, hops: joins.filter { names[$0.from] != nil }.map { Design.Hop(from: $0.from, to: $0.to, label: $0.label) }, groups: clusters, flows: routes,
+			tags: Dictionary(held.map { ($0.id, $0.tags) }, uniquingKeysWith: { first, _ in first }), comments: Dictionary(held.map { ($0.id, $0.pins.map(\.text)) }, uniquingKeysWith: { first, _ in first }))
+	}
+
+	var narrowed: Bool {
+		!lit.isEmpty || !marked.isEmpty
+	}
+
+	var versus: Pin? {
+		shots.flatMap(\.pins).first { $0.id == against && $0.after > 0 }
+	}
+
+	var offered: [String] {
+		let used = Design.tags(chart).map(\.name)
+		return used + Studio.starters.filter { !used.contains($0) }
+	}
+
+	func tags(_ on: Tagging) -> [String] {
+		switch on.kind {
+		case .screen: return shots.first { $0.id == on.id }?.tags ?? []
+		case .group: return clusters.first { $0.number == on.id }?.tags ?? []
+		case .flow: return routes.first { $0.number == on.id }?.tags ?? []
+		}
+	}
+
+	func tag(_ add: Bool, _ word: String, _ on: Tagging) {
+		change(["tag", add ? "add" : "drop", word] + (on.kind == .screen ? [String(on.id)] : [on.kind == .group ? "--group" : "--flow", String(on.id)]))
+	}
+
+	@discardableResult
+	func shut() -> Bool {
+		let held = writing != nil || boxing > 0 || tagging != nil || against > 0
+		writing = nil
+		boxing = 0
+		tagging = nil
+		against = 0
+		return held
+	}
+
+	func widen() {
+		lit = []
+		marked = []
 	}
 
 	var isolated: [Design.Flow] {
@@ -89,9 +141,20 @@ final class Studio: ObservableObject {
 		return out
 	}
 
+	func mark(_ tag: String, _ add: Bool) {
+		if add {
+			marked.formSymmetricDifference([tag])
+		} else {
+			marked = [tag]
+			lit = []
+		}
+		at = -1
+	}
+
 	func isolate(_ number: Int, _ add: Bool) {
 		if !add {
 			lit = [number]
+			marked = []
 		} else if lit.contains(number) {
 			lit.remove(number)
 		} else {
@@ -122,10 +185,12 @@ final class Studio: ObservableObject {
 	func fill(_ found: [String: Any]?) {
 		func ints(_ value: Any?) -> [Int] { value as? [Int] ?? [] }
 		let held = found?["flows"] as? [[String: Any]] ?? []
-		flows = Dictionary(grouping: held) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Flow(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", steps: ints($0["steps"]), states: $0["states"] as? [[Int]] ?? [], mark: $0["mark"] as? Int ?? 0) }.sorted { $0.number < $1.number } }
+		flows = Dictionary(grouping: held) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Flow(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", steps: ints($0["steps"]), states: $0["states"] as? [[Int]] ?? [], mark: $0["mark"] as? Int ?? 0, tags: $0["tags"] as? [String] ?? []) }.sorted { $0.number < $1.number } }
 		let grouped = found?["groups"] as? [[String: Any]] ?? []
-		groups = Dictionary(grouping: grouped) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Group(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", screens: ints($0["screens"])) }.sorted { $0.number < $1.number } }
+		groups = Dictionary(grouping: grouped) { $0["board"] as? Int ?? 0 }.mapValues { $0.map { Design.Group(number: $0["number"] as? Int ?? 0, name: $0["name"] as? String ?? "", screens: ints($0["screens"]), tags: $0["tags"] as? [String] ?? []) }.sorted { $0.number < $1.number } }
 		lit = lit.filter { $0 == 0 || $0 <= routes.count }
+		marked = marked.intersection(Design.tags(chart).map(\.name))
+		tasking = found?["tasks"] as? Bool ?? true
 	}
 
 	func place(_ id: Int, _ spot: CGPoint?) {
@@ -143,7 +208,8 @@ final class Studio: ObservableObject {
 	func pick(_ mood: Mood) {
 		board = mood.id
 		at = -1
-		lit = []
+		widen()
+		shut()
 		query = ""
 		picked = []
 		opened = 0
@@ -157,12 +223,13 @@ final class Studio: ObservableObject {
 	func wireframe() {
 		if mood?.kind != "screens", let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) ?? boards.first(where: { $0.kind == "screens" }) {
 			board = wire.id
-			lit = []
+			widen()
 		}
 		part = "flow"
 		at = -1
 		picked = []
 		opened = 0
+		shut()
 	}
 
 	var focus: Int {

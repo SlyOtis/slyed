@@ -54,8 +54,9 @@ extension Design {
 			try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 			return FileManager.default.createFile(atPath: file, contents: data)
 		}
-		for row in store.rows("SELECT id, name, note, width, height, page FROM design_images WHERE board_id = ? ORDER BY id", [held]) {
+		for row in store.rows("SELECT id, name, note, width, height, page, tags FROM design_images WHERE board_id = ? ORDER BY id", [held]) {
 			var one: Json = ["key": String(row.int(0)), "name": row.text(1), "note": row.text(2)]
+			if !row.text(6).isEmpty { one["tags"] = listed(row.text(6)) }
 			let link = row.text(5)
 			if link.isEmpty {
 				let path = "images/\(row.int(0))-" + row.text(1).replacingOccurrences(of: "/", with: "-")
@@ -150,6 +151,10 @@ extension Design {
 			let kept = page(store, [target], name, one["note"] as? String ?? "", size.merging(["name": one["name"] as? String ?? ""]) { $1 })
 			guard let image = kept.first?.image else { return Base.fail(kept.first?.said ?? "design: page \(key(one)) could not be stored") }
 			ids[key(one)] = image
+		}
+		for one in images + pages {
+			guard let image = ids[key(one)], let tags = one["tags"] as? [String], !tags.isEmpty else { continue }
+			store.exec("UPDATE design_images SET tags = ? WHERE id = ?", [tags.joined(separator: ","), image])
 		}
 		for one in joined {
 			guard let from = ids[one["from"] as? String ?? ""], let to = ids[one["to"] as? String ?? ""], link(store, from, to, one["label"] as? String ?? "", false) == 0 else { return 1 }

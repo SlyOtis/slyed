@@ -6,6 +6,7 @@ struct Draft: View {
 	@FocusState private var typing: Bool
 	let hint: String
 	let deep: Double
+	var now = false
 
 	var body: some View {
 		TextField(hint, text: $pulse.draft, axis: .vertical)
@@ -13,6 +14,7 @@ struct Draft: View {
 			.padding(.horizontal, 4).padding(.top, 4)
 			.frame(maxHeight: deep > 0 ? .infinity : nil, alignment: .topLeading)
 			.focused($typing)
+			.onAppear { if now { typing = true } }
 			.onKeyPress(keys: [.return]) { press in
 				guard press.modifiers.isEmpty else { return .ignored }
 				NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)

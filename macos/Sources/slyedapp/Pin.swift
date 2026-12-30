@@ -11,6 +11,20 @@ struct Pin: Identifiable, Equatable {
 	let round: Int
 	let tool: String
 	let task: Int
+	var state = ""
+	var after = 0
+
+	var whole: Bool {
+		frame.width <= 0 || frame.height <= 0 || frame.minX <= 0.001 && frame.minY <= 0.001 && frame.width >= 0.999 && frame.height >= 0.999
+	}
+
+	var title: String {
+		task > 0 ? "\(n) · #\(task)" + (state.isEmpty ? "" : " " + state) : "\(n)"
+	}
+
+	var told: String {
+		"\(n) \(status)" + (task > 0 ? ", stored as task \(task)" + (state.isEmpty ? "" : ", " + state) : "") + ": " + text
+	}
 
 	var tint: Color {
 		status == "resolved" ? Ink.good : status == "present" ? Ink.bad : status == "partial" ? Ink.warn : Ink.dim
