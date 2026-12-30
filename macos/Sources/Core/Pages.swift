@@ -138,8 +138,10 @@ extension Design {
 		let onto = board(store, name)
 		if fresh, !joined.isEmpty || !pages.isEmpty { store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [screens, onto.id]) }
 		var ids: [String: Int] = [:]
+		var seen: Set<Data> = []
 		for (one, found) in zip(images, held) {
-			guard let kept = hold(store, onto, found, name, one["note"] as? String ?? "", [:]) else { return Base.fail("design: image \(key(one)) could not be stored") }
+			let twin = !seen.insert(found.data).inserted
+			guard let kept = hold(store, onto, found, name, one["note"] as? String ?? "", [:], apart: twin ? ":" + Memory.sha(key(one), 8) : "") else { return Base.fail("design: image \(key(one)) could not be stored") }
 			ids[key(one)] = kept.image
 		}
 		for one in pages {

@@ -80,6 +80,43 @@ private func png() throws -> Data {
 	#expect(store.rows("SELECT count(*) FROM design_images").first?.int(0) == 0)
 }
 
+@Test func importKeepsTwoScreensWithTheSamePixelsApart() throws {
+	let (store, dir) = try fresh()
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	try png().write(to: URL(fileURLWithPath: dir + "/list.png"))
+	try """
+	{"board": "wire", "images": [{"key": "list-default", "file": "list.png", "name": "list-default"}, {"key": "list-scrolled", "file": "list.png", "name": "list-scrolled"}], "links": [{"from": "list-default", "to": "list-scrolled", "label": "scrolled"}]}
+	""".write(toFile: dir + "/board.json", atomically: true, encoding: .utf8)
+	#expect(Design.load(store, dir, [:]) == 0)
+	#expect(Design.load(store, dir, [:]) == 0)
+	#expect(store.rows("SELECT name FROM design_images ORDER BY id").map { $0.text(0) } == ["list-default", "list-scrolled"])
+	#expect(Design.links(store).map { "\($0["from"] ?? 0) \($0["to"] ?? 0)" } == ["1 2"])
+}
+
+@Test func moveStoresAPlaceAndNameRenamesAScreen() throws {
+	let pg = clusterHome()
+	let x = Served(pg: pg)
+	defer {
+		clusterDiscard(pg)
+		try? FileManager.default.removeItem(atPath: x.root)
+	}
+	try #require(x.prepare("{}"))
+	try #require(x.must(["project", "on"]) != nil)
+	try "<p>home</p>".write(toFile: x.root + "/home.html", atomically: true, encoding: .utf8)
+	try #require(x.must(["design", "page", x.root + "/home.html"]) != nil)
+	func shown() -> [String: Any]? {
+		(Base.parse(x.slybar(["design", "--json"]).out)?["images"] as? [[String: Any]])?.first
+	}
+	let moved = x.slybar(["design", "move", "1", "--x", "-0.5", "--y", "2.25"])
+	#expect(moved.code == 0 && moved.out.contains("design: image 1 at -0.5 2.25"), "\(moved)")
+	#expect(shown()?["x"] as? Double == -0.5 && shown()?["y"] as? Double == 2.25)
+	#expect(x.slybar(["design", "move", "9", "--x", "1", "--y", "1"]).code == 1)
+	let named = x.slybar(["design", "name", "1", "Front", "page"])
+	#expect(named.code == 0 && named.out.contains("design: image 1 is named Front page"), "\(named)")
+	#expect(shown()?["name"] as? String == "Front page")
+	#expect(x.slybar(["design", "name", "9", "other"]).code == 1 && x.slybar(["design", "name", "1"]).code == 2)
+}
+
 @Test func aCommentBecomesOneTaskWithTheRegionInIt() throws {
 	let pg = clusterHome()
 	let x = Served(pg: pg)

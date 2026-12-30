@@ -9,12 +9,21 @@ struct DesignBar: View {
 		Label(text, systemImage: icon).labelStyle(.titleAndIcon).font(.system(size: 11, weight: on ? .medium : .regular)).foregroundStyle(on ? Ink.accent : Ink.dim).lineLimit(1)
 	}
 
+	func tab(_ icon: String, _ text: String, _ on: Bool, _ tip: String, _ action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			label(icon, text, on).padding(.horizontal, 7).padding(.vertical, 2)
+				.background(RoundedRectangle(cornerRadius: Ink.row).fill(on ? Ink.chosen : Color.clear))
+				.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain).focusable(false).cursor(.pointingHand).fixedSize().tip(tip).accessibilityLabel(tip)
+	}
+
 	var divider: some View {
 		Rectangle().fill(Ink.line).frame(width: 1, height: 14)
 	}
 
 	var body: some View {
-		let panel = studio.boards.first { $0.id == studio.board && ["grid", "flow", "findings"].contains(studio.part) }
+		let panel = studio.boards.first { $0.id == studio.board && ["grid", "flow", "findings", "canvas"].contains(studio.part) }
 		HStack(spacing: 9) {
 			Menu {
 				ForEach(studio.boards) { board in
@@ -34,17 +43,13 @@ struct DesignBar: View {
 			.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand)
 			.tip("Panel: a wireframe of the app's screens or a mood board; a new one is named by the filter")
 			Toggles {
-				Icon(name: "point.3.connected.trianglepath.dotted", on: studio.part == "canvas", tip: "Code: the screens and components of this project as a graph, with the mood board images beside it") {
-					studio.part = "canvas"
-					studio.at = -1
-					studio.opened = 0
-				}
-				Icon(name: "square.on.square", on: studio.part == "concepts", tip: "Concepts: side by side, two to four compared") {
+				tab("rectangle.connected.to.line.below", "Wireframe", studio.wired, "Wireframe: the app's screens as a board, with the labelled links between them") { studio.wireframe() }
+				tab("square.on.square", "Concepts", studio.part == "concepts", "Concepts: side by side, two to four compared") {
 					studio.part = "concepts"
 					studio.opened = 0
 					studio.at = studio.concepts.isEmpty ? -1 : 0
 				}
-				Icon(name: "doc.text", on: studio.part == "spec", tip: "Spec: built from the chosen concept, live") {
+				tab("paintbrush", "Design", studio.part == "spec", "Design: colours, type, radius and spacing built from the chosen concept, live") {
 					studio.part = "spec"
 					studio.opened = 0
 				}
@@ -62,7 +67,6 @@ struct DesignBar: View {
 			if let current = studio.current {
 				Label(current.name, systemImage: "rectangle.stack").font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).layoutPriority(-1).tip("The concept an accepted image goes into")
 			}
-			Spacer(minLength: 6)
 			if !studio.busy.isEmpty {
 				ProgressView().controlSize(.small)
 				Text(studio.busy).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).layoutPriority(-1)

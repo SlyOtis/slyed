@@ -405,19 +405,25 @@ struct Shell: View {
 			EmptyView()
 		} else if !model.inspected.isEmpty {
 			Text(model.short(model.inspected)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
+		} else if !model.graphed.isEmpty, !model.kitOpen, !model.memoryOpen {
+			Text(model.short(model.graphed)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
+		} else if model.kitOpen {
+			Text(model.short(model.base)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
+		}
+	}
+
+	@ViewBuilder var tools: some View {
+		if model.boardOpen {
+			EmptyView()
+		} else if !model.inspected.isEmpty {
 			Toggles {
 				Icon(name: "point.3.connected.trianglepath.dotted", on: !model.outline, tip: "Graph: this level drawn with what it holds, calls and uses") { model.outline = false }
 				Icon(name: "list.bullet", on: model.outline, tip: "Functions: the functions, types, constants and dependencies of this file as a list") { model.outline = true }
 			}
 			Icon(name: "arrow.clockwise", tip: "Index Now") { model.indexNow(model.inspected) }
 			Icon(name: "xmark", tip: "Close Architecture, esc") { model.inspected = "" }
-		} else if !model.graphed.isEmpty, !model.kitOpen, !model.memoryOpen {
-			Text(model.short(model.graphed)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
-		} else if model.kitOpen {
-			Text(model.short(model.base)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.head)
-		} else {
+		} else if model.graphed.isEmpty || model.kitOpen || model.memoryOpen, !model.kitOpen {
 		switch model.screen {
-		case "design": DesignBar(model: model, studio: model.studio)
 		case "scout": ScoutBar(model: model, lookout: model.lookout)
 		case "git": GitBar(model: model, depot: model.depot, grove: model.grove)
 		case "insight": InsightBar(model: model, insight: model.insight)
@@ -544,6 +550,7 @@ struct Shell: View {
 						strip.view
 					}
 					if model.screen == "design" {
+						DesignBar(model: model, studio: model.studio)
 						DesignTools(model: model, studio: model.studio)
 					}
 					if model.pull != nil, !model.paged {
@@ -559,6 +566,7 @@ struct Shell: View {
 							Icon(name: "arrow.left.arrow.right", on: model.sides, tip: "Side by side with " + model.depot.base, action: model.flipSides)
 						}
 					}
+					tools
 					if !model.graphed.isEmpty, model.inspected.isEmpty, !model.boardOpen, !model.kitOpen, !model.memoryOpen {
 						GraphBar(model: model)
 					}

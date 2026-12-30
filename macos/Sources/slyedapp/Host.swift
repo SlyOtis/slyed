@@ -2555,6 +2555,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					studio.board = wire.id
 					studio.part = "flow"
 					studio.at = -1
+				} else if fresh, studio.part == "flow", !shots.isEmpty {
+					studio.board = boards.first { $0.images > 0 }?.id ?? studio.board
+					studio.part = "grid"
 				}
 				if !boards.contains(where: { $0.id == studio.board }) {
 					studio.board = boards.first?.id ?? 0
@@ -6115,6 +6118,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.page = { [unowned self] in self.pageDesign() }
 		model.studio.join = { [unowned self] in self.joinDesign($0, $1, $2) }
 		model.studio.move = { [unowned self] in self.design(["move", String($0), "--x", String(format: "%.4f", $1.x), "--y", String(format: "%.4f", $1.y)]) }
+		model.studio.relabel = { [unowned self] in self.design(["link", String($0), String($1), "--label", $2.trimmingCharacters(in: .whitespacesAndNewlines)]) { _ in self.loadDesign() } }
+		model.studio.rename = { [unowned self] in self.design(["name", String($0), $1]) { _ in self.loadDesign() } }
 		model.studio.panel = { [unowned self] name, kind in
 			let given = name.isEmpty ? self.model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines) : name
 			guard !given.isEmpty else {

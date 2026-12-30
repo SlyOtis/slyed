@@ -8,7 +8,7 @@ final class Studio: ObservableObject {
 	@Published var shots: [Shot] = []
 	@Published var concepts: [Concept] = []
 	@Published var board = 0
-	@Published var part = "canvas"
+	@Published var part = "flow"
 	@Published var at = -1
 	@Published var picked: Set<Int> = []
 	@Published var zoom = 150.0
@@ -28,12 +28,14 @@ final class Studio: ObservableObject {
 	@Published var joins: [Join] = []
 	@Published var tool = "box"
 	@Published var live = false
-	@Published var linking = 0
 	@Published var tied: [Int: Tie] = [:]
 	@Published var filter = ""
+	let lens = Lens()
 	var leaves: [Int: Leaf] = [:]
 	var page: () -> Void = {}
 	var join: (Int, Int, Bool) -> Void = { _, _, _ in }
+	var relabel: (Int, Int, String) -> Void = { _, _, _ in }
+	var rename: (Int, String) -> Void = { _, _ in }
 	var move: (Int, CGPoint) -> Void = { _, _ in }
 	var panel: (String, String) -> Void = { _, _ in }
 	var root = ""
@@ -73,9 +75,20 @@ final class Studio: ObservableObject {
 		board = mood.id
 		at = -1
 		picked = []
-		linking = 0
 		opened = 0
 		if !["grid", "flow", "findings"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
+	}
+
+	var wired: Bool {
+		["flow", "canvas"].contains(part) ? mood?.kind != "inspiration" : ["grid", "findings"].contains(part) && mood?.kind == "screens"
+	}
+
+	func wireframe() {
+		if mood?.kind != "screens", let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) ?? boards.first(where: { $0.kind == "screens" }) { board = wire.id }
+		part = "flow"
+		at = -1
+		picked = []
+		opened = 0
 	}
 
 	var focus: Int {
