@@ -2348,7 +2348,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	var designed: String {
-		model.studio.dir.isEmpty ? (top.isEmpty ? model.root : top) : model.studio.dir
+		model.studio.dir.isEmpty ? (top.isEmpty || (model.root != top && !model.root.hasPrefix(top + "/")) ? model.root : top) : model.studio.dir
 	}
 
 	func openScreen(_ name: String) {

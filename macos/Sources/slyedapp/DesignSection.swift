@@ -143,10 +143,10 @@ struct DesignSection: View {
 		.overlay(alignment: .bottomLeading) {
 			HStack(spacing: 4) {
 				ForEach(studio.joins.filter { $0.to == studio.opened }, id: \.from) { join in
-					chip("← " + (studio.shots.first { $0.id == join.from }?.name ?? String(join.from)), false) { step(join.from) }
+					chip("← " + (studio.shots.first { $0.id == join.from }?.name ?? String(join.from)), false) { studio.step(join.from) }
 				}
 				ForEach(studio.joins.filter { $0.from == studio.opened }, id: \.to) { join in
-					chip((join.label.isEmpty ? studio.shots.first { $0.id == join.to }?.name ?? String(join.to) : join.label) + " →", true) { step(join.to) }
+					chip((join.label.isEmpty ? studio.shots.first { $0.id == join.to }?.name ?? String(join.to) : join.label) + " →", true) { studio.step(join.to) }
 				}
 			}
 			.padding(2)
@@ -172,54 +172,10 @@ struct DesignSection: View {
 		.onChange(of: studio.opened) { studio.live = false }
 	}
 
-	func step(_ image: Int) {
-		studio.opened = image
-		studio.region = nil
-		studio.at = studio.shown.firstIndex { $0.id == image } ?? studio.at
-	}
-
 	func mark(_ tool: String, _ shot: Shot?) {
 		if studio.live, let shot { studio.leaf(shot, false)?.settle() }
 		studio.live = false
 		studio.tool = tool
-	}
-
-	var boards: some View {
-		ScrollView(.horizontal) {
-			HStack(spacing: 4) {
-				ForEach(studio.boards) { board in
-					HStack(spacing: 3) {
-						Image(systemName: board.kind == "screens" ? "rectangle.connected.to.line.below" : "photo.on.rectangle").font(.system(size: 9)).foregroundStyle(Ink.dim)
-						chip(board.name, board.id == studio.board && ["grid", "flow", "findings"].contains(studio.part)) { studio.pick(board) }
-					}
-					.tip((board.kind == "screens" ? "Wireframe" : "Mood board") + " panel, \(board.images) images")
-					.contextMenu {
-						Button("Make It a Wireframe") { studio.panel(board.name, "wireframe") }.disabled(board.kind == "screens")
-						Button("Make It a Mood Board") { studio.panel(board.name, "mood") }.disabled(board.kind != "screens")
-					}
-				}
-				Menu {
-					Button("New Wireframe Named by the Field") { studio.panel("", "wireframe") }
-					Button("New Mood Board Named by the Field") { studio.panel("", "mood") }
-				} label: {
-					Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.dim)
-				}
-				.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand).tip("A new panel, named by the field")
-				Divider().frame(height: 12)
-				chip("Code", studio.part == "canvas") { studio.part = "canvas"; studio.at = -1; studio.opened = 0 }.tip("The screens and components of this project as a graph, with the mood board images beside it")
-				chip("Concepts", studio.part == "concepts") { studio.part = "concepts"; studio.opened = 0; studio.at = studio.concepts.isEmpty ? -1 : 0 }.tip("The concepts side by side, two to four compared")
-				chip("Spec", studio.part == "spec") { studio.part = "spec"; studio.opened = 0 }.tip("The spec built from the chosen concept, live")
-				Divider().frame(height: 12)
-				TextField("Filter", text: $studio.filter).onSubmit {
-					if let first = studio.shown.first { step(first.id) }
-				}
-				.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: 120)
-					.padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.well))
-					.tip("Show only the images whose name or screen holds these words; return opens the first")
-			}
-		}
-		.scrollIndicators(.hidden)
-		.fixedSize(horizontal: false, vertical: true)
 	}
 
 	var findings: some View {
@@ -401,7 +357,6 @@ struct DesignSection: View {
 		GeometryReader { box in
 		ZStack(alignment: .bottomTrailing) {
 			VStack(alignment: .leading, spacing: 6) {
-			boards
 			Group {
 				switch studio.part {
 				case "findings": findings

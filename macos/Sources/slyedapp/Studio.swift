@@ -63,6 +63,12 @@ final class Studio: ObservableObject {
 		move(id, spot)
 	}
 
+	func step(_ image: Int) {
+		opened = image
+		region = nil
+		at = shown.firstIndex { $0.id == image } ?? at
+	}
+
 	func pick(_ mood: Mood) {
 		board = mood.id
 		at = -1

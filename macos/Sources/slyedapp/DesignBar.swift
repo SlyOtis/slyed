@@ -1,13 +1,62 @@
-import AppKit
 import SwiftUI
+import Chrome
 
 struct DesignBar: View {
 	@ObservedObject var model: Model
 	@ObservedObject var studio: Studio
 
+	func label(_ icon: String, _ text: String, _ on: Bool) -> some View {
+		Label(text, systemImage: icon).labelStyle(.titleAndIcon).font(.system(size: 11, weight: on ? .medium : .regular)).foregroundStyle(on ? Ink.accent : Ink.dim).lineLimit(1)
+	}
+
+	var divider: some View {
+		Rectangle().fill(Ink.line).frame(width: 1, height: 14)
+	}
+
 	var body: some View {
-		HStack(spacing: 7) {
+		let panel = studio.boards.first { $0.id == studio.board && ["grid", "flow", "findings"].contains(studio.part) }
+		HStack(spacing: 9) {
+			Menu {
+				ForEach(studio.boards) { board in
+					Button((board.kind == "screens" ? "Wireframe " : "Mood board ") + board.name + ", \(board.images) images") { studio.pick(board) }
+				}
+				Divider()
+				Button("New Wireframe Named by the Filter") { studio.panel("", "wireframe") }
+				Button("New Mood Board Named by the Filter") { studio.panel("", "mood") }
+				if let panel {
+					Divider()
+					Button("Make It a Wireframe") { studio.panel(panel.name, "wireframe") }.disabled(panel.kind == "screens")
+					Button("Make It a Mood Board") { studio.panel(panel.name, "mood") }.disabled(panel.kind != "screens")
+				}
+			} label: {
+				label(panel?.kind == "screens" ? "rectangle.connected.to.line.below" : "photo.on.rectangle", panel?.name ?? "panel", panel != nil)
+			}
+			.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand)
+			.tip("Panel: a wireframe of the app's screens or a mood board; a new one is named by the filter")
+			Toggles {
+				Icon(name: "point.3.connected.trianglepath.dotted", on: studio.part == "canvas", tip: "Code: the screens and components of this project as a graph, with the mood board images beside it") {
+					studio.part = "canvas"
+					studio.at = -1
+					studio.opened = 0
+				}
+				Icon(name: "square.on.square", on: studio.part == "concepts", tip: "Concepts: side by side, two to four compared") {
+					studio.part = "concepts"
+					studio.opened = 0
+					studio.at = studio.concepts.isEmpty ? -1 : 0
+				}
+				Icon(name: "doc.text", on: studio.part == "spec", tip: "Spec: built from the chosen concept, live") {
+					studio.part = "spec"
+					studio.opened = 0
+				}
+			}
+			divider
+			TextField("Filter", text: $studio.filter).onSubmit {
+				if let first = studio.shown.first { studio.step(first.id) }
+			}
+			.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: 120)
+			.tip("Show only the images whose name or screen holds these words; return opens the first")
 			if studio.count > 0, studio.at >= 0 {
+				divider
 				Text("\(studio.at + 1) of \(studio.count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1).fixedSize()
 			}
 			if let current = studio.current {
