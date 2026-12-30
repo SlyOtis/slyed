@@ -47,10 +47,13 @@ struct Board: View {
 
 	func queued(_ cards: [Card]) -> [Card] {
 		cards.sorted { a, b in
-			let left = (Board.place(a, live.focus[a.repo] ?? ""), a.kind == "bug" ? 0 : 1, Int(a.number) ?? 0)
-			let right = (Board.place(b, live.focus[b.repo] ?? ""), b.kind == "bug" ? 0 : 1, Int(b.number) ?? 0)
-			return left < right
+			rank(a) < rank(b)
 		}
+	}
+
+	func rank(_ card: Card) -> (Int, Int, Int, Int, Int) {
+		let at = Board.place(card, live.focus[card.repo] ?? "")
+		return (at == 0 ? 0 : at == 7 ? 2 : 1, -card.priority, at, card.kind == "bug" ? 0 : 1, Int(card.number) ?? 0)
 	}
 	static let tools: [String: (String, Int)] = ["Bash": ("terminal", 0x2aacb8), "Read": ("eye", 0x56a8f5), "Edit": ("pencil", 0xef8221), "MultiEdit": ("pencil", 0xef8221), "Write": ("square.and.pencil", 0x6aab73), "NotebookEdit": ("pencil", 0xef8221),
 		"Grep": ("magnifyingglass", 0xc77dbb), "Glob": ("magnifyingglass", 0xc77dbb), "Agent": ("person.2", 0xd5b778), "Task": ("person.2", 0xd5b778), "SendMessage": ("paperplane", 0xd5b778), "ListAgents": ("person.3", 0xd5b778),
@@ -266,13 +269,7 @@ struct Board: View {
 		.shadow(color: glow.opacity(0.45), radius: 8)
 		.matchedGeometryEffect(id: card.id, in: places)
 		.contentShape(Rectangle())
-		.cursor(.pointingHand).onTapGesture {
-			let agent = model.tick.agents.first { $0.name == card.session } ?? workers.first.flatMap { feed in model.tick.agents.first { $0.sid == feed.group } }
-			DispatchQueue.global().async {
-				let text = taskText(card.repo, card.number)
-				DispatchQueue.main.async { model.converse(agent, "#" + card.number + " " + card.title, agent?.logs.first ?? "", text) }
-			}
-		}
+		.cursor(.pointingHand).onTapGesture { read(card, workers) }
 		.tip(card.id + (card.session.isEmpty ? "" : " · " + card.session))
 		.contextMenu {
 			Button("Draft Changelog Item") { model.chronicle.draft("#" + card.number) }
@@ -284,6 +281,14 @@ struct Board: View {
 					model.adopt(tree)
 				}
 			}
+		}
+	}
+
+	func read(_ card: Card, _ workers: [Feed]) {
+		let agent = model.tick.agents.first { $0.name == card.session } ?? workers.first.flatMap { feed in model.tick.agents.first { $0.sid == feed.group } }
+		DispatchQueue.global().async {
+			let text = taskText(card.repo, card.number)
+			DispatchQueue.main.async { model.converse(agent, "#" + card.number + " " + card.title, agent?.logs.first ?? "", text) }
 		}
 	}
 
@@ -358,23 +363,29 @@ struct Board: View {
 		let room = max(size.width - 6 * CGFloat(max(shown.count - 1, 0)), 1)
 		VStack(spacing: 0) {
 			if !whole {
-				HStack(alignment: .top, spacing: 0) {
-					ForEach(Array(shown.enumerated()), id: \.element) { at, status in
-						if at > 0 {
-							Splitter(model: model, key: "split.lane." + shown[at - 1], total: room / sum, next: "split.lane." + status, usual: usual)
-						}
-						let cards = status == "done" ? lanes[status] ?? [] : queued(lanes[status] ?? [])
-						VStack(alignment: .leading, spacing: 6) {
-							head(status, cards.count)
-							ScrollView {
-								LazyVStack(spacing: 6) { ForEach(cards) { item in card(item, live.feeds.filter { $0.trees.contains(item.tree) }, repos) } }
+				VStack(spacing: 4) {
+					if self.lanes.graphed {
+						BoardGraph(cards: picked, known: live.cards) { item in read(item, live.feeds.filter { $0.trees.contains(item.tree) }) }
+					} else {
+						HStack(alignment: .top, spacing: 0) {
+							ForEach(Array(shown.enumerated()), id: \.element) { at, status in
+								if at > 0 {
+									Splitter(model: model, key: "split.lane." + shown[at - 1], total: room / sum, next: "split.lane." + status, usual: usual)
+								}
+								let cards = status == "done" ? lanes[status] ?? [] : queued(lanes[status] ?? [])
+								VStack(alignment: .leading, spacing: 6) {
+									head(status, cards.count)
+									ScrollView {
+										LazyVStack(spacing: 6) { ForEach(cards) { item in card(item, live.feeds.filter { $0.trees.contains(item.tree) }, repos) } }
+									}
+									.scrollIndicators(.never)
+								}
+								.padding(8)
+								.frame(width: room * CGFloat(shares[at]) / sum)
+								.frame(maxHeight: .infinity, alignment: .top)
+								.background(RoundedRectangle(cornerRadius: Ink.card).fill(Ink.pane))
 							}
-							.scrollIndicators(.never)
 						}
-						.padding(8)
-						.frame(width: room * CGFloat(shares[at]) / sum)
-						.frame(maxHeight: .infinity, alignment: .top)
-						.background(RoundedRectangle(cornerRadius: Ink.card).fill(Ink.pane))
 					}
 				}
 				.frame(height: chat ? max(80, (size.height - 8) * (model.splits["split.board"] ?? 0.5)) : nil)

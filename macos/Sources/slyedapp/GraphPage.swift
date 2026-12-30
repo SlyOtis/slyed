@@ -38,7 +38,7 @@ struct GraphBar: View {
 	func choice(_ name: String, _ value: String, _ tip: String) -> some View {
 		let on = model.graphLens != "orbit" && model.graphScope == value
 		return Hover { over in
-			Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(on ? Ink.fg : over ? Color.white : Ink.dim)
+			Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(on ? Ink.fg : over ? Color.white : Ink.dim).lineLimit(1).fixedSize()
 				.padding(.horizontal, 7).padding(.vertical, 3)
 				.background(RoundedRectangle(cornerRadius: Ink.row).fill(on ? Ink.chosen : Color.clear))
 				.contentShape(Rectangle())

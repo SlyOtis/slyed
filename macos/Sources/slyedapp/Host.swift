@@ -2495,10 +2495,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				let id = one["id"] as? Int ?? 0
 				let pins = (one["pins"] as? [[String: Any]] ?? []).map { pin in
 					Pin(id: pin["id"] as? Int ?? 0, image: id, n: pin["n"] as? Int ?? 0, frame: CGRect(x: (pin["x"] as? NSNumber)?.doubleValue ?? 0, y: (pin["y"] as? NSNumber)?.doubleValue ?? 0, width: (pin["w"] as? NSNumber)?.doubleValue ?? 0, height: (pin["h"] as? NSNumber)?.doubleValue ?? 0),
-						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1)
+						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0)
 				}
 				return Shot(id: id, board: one["board"] as? Int ?? 0, name: one["name"] as? String ?? "", source: one["source"] as? String ?? "", width: one["width"] as? Int ?? 1, height: one["height"] as? Int ?? 1,
-					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins)
+					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "")
 			}
 			let concepts = (found?["concepts"] as? [[String: Any]] ?? []).map { one -> Concept in
 				var takes: [Int: [String]] = [:]
@@ -2508,6 +2508,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				return Concept(id: one["id"] as? Int ?? 0, name: one["name"] as? String ?? "", chosen: one["chosen"] as? Bool ?? false, palette: one["palette"] as? [String] ?? [], look: Look(one["spec"] as? [String: Any] ?? [:]), takes: takes)
 			}
 			let drawn = Studio.read(dir, shots, boards)
+			let joins = (found?["links"] as? [[String: Any]] ?? []).map { Join(from: $0["from"] as? Int ?? 0, to: $0["to"] as? Int ?? 0, label: $0["label"] as? String ?? "") }
 			DispatchQueue.main.async {
 				studio.busy = ""
 				guard let found else {
@@ -2520,8 +2521,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				studio.concepts = concepts
 				if studio.root != drawn.root {
 					studio.placed = [:]
+					studio.leaves = [:]
 					studio.root = drawn.root
 				}
+				studio.joins = joins
+				studio.leaves.values.filter { $0.target.isFileURL }.forEach { $0.reload() }
 				studio.sketches = drawn.sketches
 				studio.strands = drawn.strands
 				studio.laid = drawn.laid
@@ -2549,14 +2553,45 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func addDesign(_ sources: [String]) {
-		guard !sources.isEmpty else { return }
-		model.studio.busy = "adding \(sources.count) images"
-		design(["add"] + sources + ["--board", model.studio.mood?.name ?? "inspiration"]) { _ in
-			for path in sources where path.hasPrefix(cache + "/design/") {
+		let pages = sources.filter { ["html", "htm"].contains(($0 as NSString).pathExtension.lowercased()) }
+		addPages(pages)
+		let images = sources.filter { !pages.contains($0) }
+		guard !images.isEmpty else { return }
+		model.studio.busy = "adding \(images.count) images"
+		design(["add"] + images + ["--board", model.studio.mood?.name ?? "inspiration"]) { _ in
+			for path in images where path.hasPrefix(cache + "/design/") {
 				try? FileManager.default.removeItem(atPath: path)
 			}
 			self.loadDesign()
 		}
+	}
+
+	func addPages(_ targets: [String]) {
+		guard !targets.isEmpty else { return }
+		model.studio.busy = "adding \(targets.count) pages"
+		design(["page"] + targets + ["--board", model.studio.mood?.name ?? "wireframes"]) { _ in self.loadDesign() }
+	}
+
+	func pageDesign() {
+		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+		if text.hasPrefix("http://") || text.hasPrefix("https://") || text.hasPrefix("file://") || text.hasSuffix(".html") {
+			model.pulse.draft = ""
+			addPages([text])
+			return
+		}
+		let panel = NSOpenPanel()
+		panel.allowsMultipleSelection = true
+		panel.canChooseDirectories = false
+		panel.allowedContentTypes = [.html]
+		panel.message = "Pages for the board " + (model.studio.mood?.name ?? "wireframes")
+		guard panel.runModal() == .OK else { return }
+		addPages(panel.urls.map(\.path))
+	}
+
+	func joinDesign(_ from: Int, _ to: Int, _ drop: Bool) {
+		let label = drop ? "" : model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !drop { model.pulse.draft = "" }
+		design(["link", String(from), String(to)] + (drop ? ["--drop"] : ["--label", label])) { _ in self.loadDesign() }
 	}
 
 	func pasted(_ data: Data?) -> String? {
@@ -2618,7 +2653,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		let panel = NSOpenPanel()
 		panel.allowsMultipleSelection = true
 		panel.canChooseDirectories = false
-		panel.allowedContentTypes = [.image]
+		panel.allowedContentTypes = [.image, .html]
 		panel.message = "Images for the board " + (model.studio.mood?.name ?? "inspiration")
 		guard panel.runModal() == .OK else { return }
 		addDesign(panel.urls.map(\.path))
@@ -2723,16 +2758,16 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		let studio = model.studio
 		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard studio.opened > 0, let region = studio.region, region.width > 0.005, region.height > 0.005 else {
-			model.status = "drag a rectangle over the spot on the image first"
+			model.status = "select or highlight the spot first"
 			return
 		}
 		guard !text.isEmpty else {
-			model.status = "write the finding in the field first"
+			model.status = "write the comment in the field first"
 			return
 		}
 		model.pulse.draft = ""
 		studio.region = nil
-		design(["pin", String(studio.opened), "--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
+		design(["comment", String(studio.opened), "--tool", studio.tool, "--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
 	}
 
 	func roundDesign() {
@@ -4841,11 +4876,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					focus[repo] = shown.focus[repo]
 					continue
 				}
-				for task in taskRows(repo, ["title", "type", "domain", "status", "tree", "session", "updated_at"]) {
+				for task in taskRows(repo, ["title", "type", "domain", "status", "tree", "session", "updated_at", "priority", "wave", "depends"]) {
 					let number = task["id"] ?? ""
 					let updated = stamp.date(from: task["updated_at"] ?? "") ?? .distantPast
 					cards.append(Card(id: repo + "#" + number, repo: repo, number: number, title: task["title"] ?? "", kind: task["type"] ?? "", domain: task["domain"] ?? "", status: task["status"].flatMap { $0.isEmpty ? nil : $0 } ?? "draft",
-						tree: task["tree"] ?? "", session: task["session"] ?? "", updated: updated, questions: Int(task["asked"] ?? "") ?? 0))
+						tree: task["tree"] ?? "", session: task["session"] ?? "", updated: updated, questions: Int(task["asked"] ?? "") ?? 0, priority: Int(task["priority"] ?? "") ?? 0, wave: Int(task["wave"] ?? "") ?? 0, depends: (task["depends"] ?? "").split { !$0.isNumber }.map(String.init)))
 				}
 				focus[repo] = taskFocus(repo)
 			}
@@ -6050,6 +6085,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.take = { [unowned self] in self.takeDesign($0, $1, $2) }
 		model.studio.finding = { [unowned self] in self.findingDesign($0, $1) }
 		model.studio.pin = { [unowned self] in self.pinDesign() }
+		model.studio.page = { [unowned self] in self.pageDesign() }
+		model.studio.join = { [unowned self] in self.joinDesign($0, $1, $2) }
 		model.studio.round = { [unowned self] in self.roundDesign() }
 		model.studio.keep = { [unowned self] in self.keepDesign() }
 		model.studio.remove = { [unowned self] in self.removeDesign() }

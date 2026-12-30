@@ -107,7 +107,7 @@ Slyed is its own repo, `SlyOtis/slyed`, with the store, the base and the chrome 
 
 `slyed project on|off` sets whether Slyed runs in a folder, a git repo or not.
 
-1. A folder with no recorded state is asked once, on session start or on prompt submit, with the `AskUserQuestion` tool, never as plain text and never as a yes or no: "Which parts of Slyed are on in <root>?", the header `Slyed parts`, multiSelect, and the options `Graphs`, `Memory`, `Tasks` and `Free`. The answer is recorded with `slyed project on --parts graphs,memory,tasks,free --root <root>` naming the parts picked, or `slyed project off --root <root>` when no part is picked. A folder is on only through that answer: files, an index or tasks in it switch nothing on. The parts answer to the systems index (graphs), memory, tasks and free, and tasks carries improve, scout, guard, changelog and design with it.
+1. A folder with no recorded state is asked once, on session start or on prompt submit, with the `AskUserQuestion` tool, never as plain text, in two questions. The first: "Use Slyed in <root>?", the header `Slyed`, with the options `Use Slyed here` and `Not in this folder`; the second answer records `slyed project off --root <root>` and ends it. The second: "Which parts of Slyed are on in <root>?", the header `Slyed parts`, multiSelect, and the options `Graphs`, `Memory`, `Tasks` and `Free`. The answer is recorded with `slyed project on --parts graphs,memory,tasks,free --root <root>` naming the parts picked, or `slyed project off --root <root>` when no part is picked. A folder is on only through that answer: files, an index or tasks in it switch nothing on. The parts answer to the systems index (graphs), memory, tasks and free, and tasks carries improve, scout, guard, changelog and design with it.
 2. The Free part is on only where it was picked or switched on with `slyed project on free`, never through a bare `slyed project on`. Where it is on the session asks the user nothing: its hook denies `AskUserQuestion` and tells the session at its start to decide from the code, the rules, the commits and the memory and to carry on, and `slyed project on` writes `Edit(/<root>/**)` to the folder's `permissions.allow`, so every file inside the folder is edited without a prompt. `slyed project off free` takes that entry out again.
 3. Where the state is off every Slyed hook is silent and every MCP tool answers that Slyed is off in that folder.
 4. `slyed project on` writes `enabledPlugins` `slyed@slyed` `true` and the plugin of each part that is on `true` to the folder's `.claude/settings.local.json`, and `slyed project off` writes `false` for all of them; neither touches the user settings. When the installed plugin is not the one this checkout carries, `on` first runs `slyed plugin install --claude` itself, and exits 1 naming the step when one fails. It then prints how the plugin is loaded into the running session, `/reload-plugins` or a restart with `claude --continue`.
@@ -303,6 +303,15 @@ The json has `title`, `root`, `nodes` and `edges`. A node has `id`, `kind`, `lab
 
 Planning writes the node graph: the parts of a plan are recorded with `plan node` and `plan edge` as the plan is made.
 
+## Order the tasks
+
+```
+slyed tasks put <id> priority <n>                      a whole number, the higher the sooner; no value clears it
+slyed tasks rows --json --keys title,priority,wave     each task with its priority and its wave
+```
+
+A priority moves a task ahead in `tasks board`, `tasks next`, `tasks fanout waves`, `tasks run` and the loop, after the focus domain and before documentation; a task still waits on its `depends` and on a running task whose scope it meets. `wave` counts from 1, the running tasks and what can start beside them; a later wave waits on an earlier one through `depends` or scope. It is empty for a done task and for one that waits on a task in no wave. The board page of Slyed draws the open tasks as a graph from these, the order button beside the lanes.
+
 ## Read a task's trail
 
 ```
@@ -395,6 +404,11 @@ Items 4 to 7 run in the tasks part and in the part-less `slyed guard` call that 
 slyed design [--json]                             the boards, concepts, ledger and the images of the project
 slyed design add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]
 slyed design shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen <symbol|name>]   a screenshot of a page through a Chromium browser, 1280 by 800 by default, onto the `screens` board; --screen ties it to that screen and stores the url as the screen's capture target
+slyed design page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]   a page the Design page runs live, on the `wireframes` board, 1280 by 800 by default; adding the same address again renames and resizes it
+slyed design link <image> <image> [--label text] [--drop]   a link from one page or image of a board to another, labelled with what leads there
+slyed design export <board> <folder>               the board as board.json with its images/ and pages/: images, pages, links and pins
+slyed design import <folder|board.json> [--board name]   a board in that shape, checked whole before anything is stored
+slyed design comment <image> --x f --y f --w f --h f --text t [--tool box|marker]   a pin on the region, fractions of the image or page, and one frontend task carrying the comment, the target, the region and the screen; the same comment again names the task it has
 slyed design tie <image> <screen>                  moves the stored match of an image to another screen
 slyed design capture <task>                        for a frontend task that holds no image: captures the screens its changed files draw, when none of them has an image newer than the task's start; a screen with no capture target is written to the task as the section `Screens without a capture target`
 slyed design graph [--json]                        the screens with their components, newest image and revision count
@@ -410,6 +424,8 @@ slyed design ledger drop <font|icon> <subject>
 slyed design ledger check                          exit 1 for an entry with no source or no licence, and for a font a spec uses that the ledger does not hold
 slyed design rules [import <file.csv|file.json>|search <word>... [--limit n]|check]   the rule catalogue; `check` exits 1 when a rule is malformed
 ```
+
+A wireframe set is handed in as one folder for `slyed design import`. `board.json` holds `board`, `images` (`key`, `name`, `file`, `note`), `pages` (`key`, `name`, `url` or `file`, `note`, `width`, `height`), `links` (`from`, `to`, `label`, naming keys) and `pins` (`on` a key, `x`, `y`, `w`, `h`, `text`, `status`, `tool`); a `key` left out is the `name`. A page `file` lies under `pages/` of the folder, and that directory is copied beside the store, so a page takes only what it holds there.
 
 Every design command is refused with exit 3 while the designer is off for the project; `slyed project on design` turns it on.
 

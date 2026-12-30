@@ -356,12 +356,21 @@ extension Tasks {
 		return (domains.firstIndex(of: domain) ?? domains.count + 2) + 1
 	}
 
+	static func urgency(_ file: String) -> Int {
+		Int(get(file, "priority")) ?? 0
+	}
+
+	static func urgent<Element>(_ list: [Element], _ file: (Element) -> String) -> [Element] {
+		list.enumerated().map { (-urgency(file($0.element)), $0.offset, $0.element) }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+	}
+
 	static func queue(_ focus: String? = nil) -> [(at: Int, file: String)] {
 		reading {
 			let front = focus ?? kept("focus")
 			return unfinished().map { file in
-				(place(file, front), get(file, "type") == "bug" ? 0 : 1, row(file), file)
-			}.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map { ($0.0, $0.3) }
+				let at = place(file, front)
+				return (at == 0 ? 0 : at >= 7 ? at : 1, -urgency(file), at, get(file, "type") == "bug" ? 0 : 1, row(file), file)
+			}.sorted { ($0.0, $0.1, $0.2, $0.3, $0.4) < ($1.0, $1.1, $1.2, $1.3, $1.4) }.map { ($0.2, $0.5) }
 		}
 	}
 
@@ -433,7 +442,9 @@ extension Tasks {
 		case "put":
 			guard rest.count >= 2 else { return Base.fail(usage, 2) }
 			guard let file = find(rest[0]) else { return missing(rest[0]) }
-			put(file, rest[1], rest.dropFirst(2).joined(separator: " "))
+			let value = rest.dropFirst(2).joined(separator: " ")
+			guard rest[1] != "priority" || value.isEmpty || Int(value) != nil else { return Base.fail("put: priority \(value) is not a whole number", 2) }
+			put(file, rest[1], value)
 			return 0
 		case "path":
 			guard rest.count == 1 else { return Base.fail(usage, 2) }
@@ -901,7 +912,7 @@ extension Tasks {
 		let live = working()
 		let flying = files(status: ["doing", "review", "testing"]).map { items($0, "scope") }
 		let done = Set(files(status: ["done"]).map { String(row($0)) })
-		let wave = planned(drafts, max(workers - live.count, 0), done: done, flight: flying).waves.first ?? []
+		let wave = planned(urgent(drafts) { $0.id }, max(workers - live.count, 0), done: done, flight: flying).waves.first ?? []
 		for waiting in drafts where !wave.contains(waiting.id) {
 			let behind = waiting.depends.filter { !done.contains($0) }
 			Base.say("waits: \(waiting.id)\t" + (behind.isEmpty ? "for a free worker or for the scope it meets" : "on " + behind.joined(separator: " ")))
@@ -1248,6 +1259,33 @@ extension Tasks {
 		if made.waves.isEmpty { Base.say("wave 1: none") }
 		if !made.blocked.isEmpty { Base.say("blocked: " + made.blocked.joined(separator: " ") + ", each waits on a task that is neither done nor in a wave") }
 		return 0
+	}
+
+	static func ranks(_ store: Store, _ home: Int) -> [Int: Int] {
+		var needs: [Int: [String]] = [:]
+		for edge in Index.graph()?.rows("SELECT source, target FROM edges WHERE project = $1::int AND source_kind = 'task' AND rel = 'depends' AND target_kind = 'task' ORDER BY seq", [home]) ?? [] {
+			if let task = Int(edge.text(0)) { needs[task, default: []].append(edge.text(1).filter(\.isNumber)) }
+		}
+		var done: Set<String> = []
+		var running: [(id: String, depends: [String], scope: [String])] = []
+		var waiting: [(priority: Int, id: Int, scope: [String])] = []
+		var flight: [[String]] = []
+		for one in store.rows("SELECT id, status, priority, scope FROM tasks WHERE project_id = ? ORDER BY id", [home]) {
+			let scope = one.text(3).filter { !"[]\"' ".contains($0) }.split(separator: ",").map(String.init)
+			switch one.text(1) {
+			case "done": done.insert(String(one.int(0)))
+			case "", "draft", "open", "blocked": waiting.append((Int(one.text(2)) ?? 0, one.int(0), scope))
+			default:
+				running.append((String(one.int(0)), [], []))
+				flight.append(scope)
+			}
+		}
+		let ordered = running + waiting.sorted { (-$0.priority, $0.id) < (-$1.priority, $1.id) }.map { (String($0.id), needs[$0.id] ?? [], $0.scope) }
+		var made: [Int: Int] = [:]
+		for (at, wave) in planned(ordered, .max, done: done, flight: flight).waves.enumerated() {
+			for id in wave.compactMap({ Int($0) }) { made[id] = at + 1 }
+		}
+		return made
 	}
 
 	static func spread(_ file: String, _ branch: String) -> Int {
@@ -2311,7 +2349,7 @@ extension Tasks {
 			let pr = pull(file)
 			let domain = get(file, "domain")
 			let branch = get(file, "tree")
-			Base.say("  \(get(file, "id"))\t\(get(file, "type"))\t\(domain.isEmpty ? "no domain" : domain)\t\(get(file, "status"))\t\(get(file, "title"))\t\(branches.contains(branch) || !get(file, "base").isEmpty ? branch : "")" + (local ? "" : "\t\(number.isEmpty ? "not synced" : "issue " + number)\t\(pr.isEmpty ? "no PR" : "PR " + pr)"))
+			Base.say("  \(get(file, "id"))\t\(get(file, "type"))\t\(domain.isEmpty ? "no domain" : domain)\t\(get(file, "status"))\t\(get(file, "title"))\t\(branches.contains(branch) || !get(file, "base").isEmpty ? branch : "")" + (local ? "" : "\t\(number.isEmpty ? "not synced" : "issue " + number)\t\(pr.isEmpty ? "no PR" : "PR " + pr)") + (urgency(file) == 0 ? "" : "\tpriority \(urgency(file))"))
 		}
 		let open = queue(focus).map(\.file)
 		let merged = files(status: ["done"]).filter { !get($0, "tree").isEmpty }
@@ -3572,7 +3610,7 @@ extension Tasks {
 		let (named, rest) = Base.options(args)
 		guard rest.isEmpty, let store = store() else { return Base.fail("usage: slyed tasks rows [--keys <key,key>] [--status <state,state>] [--agent <session>] [--project <root|name>] [--json]", 2) }
 		let keys = named["keys"].map { $0.split(separator: ",").map(String.init) } ?? fields.filter { $0 != "id" }
-		guard keys.allSatisfy({ (fields.contains($0) || $0 == "targets") && $0 != "id" }) else { return Base.fail("rows: --keys names none of the keys of a task: " + fields.joined(separator: " ") + " targets", 2) }
+		guard keys.allSatisfy({ (fields.contains($0) || ["targets", "wave"].contains($0)) && $0 != "id" }) else { return Base.fail("rows: --keys names none of the keys of a task: " + fields.joined(separator: " ") + " targets wave", 2) }
 		var home = project
 		if let wanted = named["project"] {
 			let found = wanted.isEmpty ? [] : store.rows("SELECT id, root FROM projects WHERE root = ?1 OR substr(root, length(root) - length(?1)) = '/' || ?1 ORDER BY root", [wanted])
@@ -3610,12 +3648,14 @@ extension Tasks {
 		}
 		let targets = keys.contains("targets") ? Dictionary(grouping: Index.graph().map { Targets.held($0, home) } ?? [], by: \.task).mapValues { Base.text($0.map(Targets.row)) } : [:]
 		let asked = Dictionary(store.rows("SELECT task_id, count(*) FROM questions WHERE project_id = ? AND task_id IS NOT NULL AND answer IS NULL GROUP BY task_id", [home]).map { ($0.int(0), $0.int(1)) }, uniquingKeysWith: { first, _ in first })
+		let waves = keys.contains("wave") ? ranks(store, home) : [:]
 		var found: [Json] = []
 		for one in store.rows("SELECT id" + kept.map { ", CAST(\($0) AS TEXT)" }.joined() + " FROM tasks WHERE project_id = ?" + clause + " ORDER BY id", given) {
 			var made: Json = ["id": String(one.int(0)), "asked": String(asked[one.int(0)] ?? 0)]
 			for (at, key) in kept.enumerated() { made[key] = one.text(at + 1) }
 			if keys.contains("targets") { made["targets"] = targets[one.int(0)] ?? "[]" }
-			for key in keys where columns.contains(key) == false && key != "targets" {
+			if keys.contains("wave") { made["wave"] = waves[one.int(0)].map(String.init) ?? "" }
+			for key in keys where columns.contains(key) == false && !["targets", "wave"].contains(key) {
 				let targets = held[one.int(0)]?[key] ?? []
 				made[key] = GraphStore.single.contains(key) || key == "plan" ? targets.first ?? "" : "[" + targets.joined(separator: ", ") + "]"
 			}

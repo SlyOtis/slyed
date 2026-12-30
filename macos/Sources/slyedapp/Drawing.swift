@@ -546,6 +546,10 @@ struct Drawing: View {
 
 	var strip: some View {
 		HStack(spacing: 8) {
+			if !nodes.isEmpty {
+				Text(title + " · \(nodes.count) nodes · \(ties.count) edges")
+					.font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
+			}
 			if lens.isEmpty {
 				Toggles {
 					choice("Work", "work", "The worktrees, tasks and sessions of this repo: which tools each model called, what it ran and which files it read and edited, with when")
@@ -581,9 +585,6 @@ struct Drawing: View {
 					Icon(name: "list.bullet.indent", on: model.layers, tip: "Layers: the graph top down, one band per layer, parents joined to what they contain") { model.layers = true }
 				}
 			}
-			Text(loading ? "reading the index" : problem.isEmpty ? title + " · \(nodes.count) nodes · \(ties.count) edges" : problem)
-				.font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
-			Spacer(minLength: 8)
 			if stacked {
 				Icon(name: "arrow.up.left.and.arrow.down.right", on: whole, tip: "Fit the whole graph in the pane") {
 					whole.toggle()
@@ -600,7 +601,21 @@ struct Drawing: View {
 			}
 			.menuStyle(.borderlessButton).menuIndicator(.hidden).focusable(false).focusEffectDisabled().fixedSize().cursor(.pointingHand).tip("Export this graph")
 		}
-		.padding(.horizontal, 10).padding(.vertical, 5).background(Ink.pane)
+	}
+
+	var stamp: Int {
+		var hasher = Hasher()
+		hasher.combine(term)
+		hasher.combine(zoom)
+		hasher.combine(whole)
+		hasher.combine(shown)
+		hasher.combine(plans.map(\.0))
+		hasher.combine(nodes.count)
+		hasher.combine(ties.count)
+		hasher.combine(stacked)
+		hasher.combine(title)
+		hasher.combine(model.file)
+		return hasher.finalize()
 	}
 
 	func header(_ node: Node) -> some View {
@@ -638,10 +653,6 @@ struct Drawing: View {
 		let present = known.filter { counted[$0] != nil } + counted.keys.filter { !known.contains($0) }.sorted()
 		let node = nodes.first { $0.id == (stacked || !over.isEmpty ? over : kept) }
 		VStack(spacing: 0) {
-			if !page {
-				strip
-				Rectangle().fill(Ink.line).frame(height: 1)
-			}
 			if stacked {
 				trail
 			}
@@ -736,5 +747,6 @@ struct Drawing: View {
 			load()
 			listPlans()
 		}
+		.preference(key: Strip.self, value: page ? nil : Strip.Held(key: stamp, view: AnyView(strip)))
 	}
 }

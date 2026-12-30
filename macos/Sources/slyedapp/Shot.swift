@@ -12,4 +12,5 @@ struct Shot: Identifiable, Equatable {
 	var note: String
 	let round: Int
 	let pins: [Pin]
+	let page: String
 }

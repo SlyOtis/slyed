@@ -7,7 +7,7 @@ public enum Tasks {
 		return first.hasPrefix("worktree ") ? String(first.dropFirst(9)) : ""
 	}
 	public static let main: String = primary()
-	public static let fields = ["id", "parent", "depends", "relations", "plan", "title", "type", "domain", "size", "status", "tree", "session", "review", "blocked_from", "retries", "github", "assignee", "description", "tags", "scope", "repos", "skills", "base", "commits", "created_at", "updated_at", "images", "fanout"]
+	public static let fields = ["id", "parent", "depends", "relations", "plan", "title", "type", "domain", "size", "priority", "status", "tree", "session", "review", "blocked_from", "retries", "github", "assignee", "description", "tags", "scope", "repos", "skills", "base", "commits", "created_at", "updated_at", "images", "fanout"]
 	public static let columns = fields.filter { GraphStore.relational[$0] == nil && $0 != "plan" }
 	private static var held: Int?
 	public static var project: Int { held ?? 0 }

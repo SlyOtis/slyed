@@ -120,7 +120,7 @@ func each(_ sql: String, _ args: [String] = [], _ body: ([String]) -> Void) {
 
 let tasking = NSLock()
 var tasked: [String: (sign: String, rows: [[String: String]])] = [:]
-let taskKeys = ["parent", "depends", "relations", "title", "type", "domain", "size", "status", "tree", "session", "review", "blocked_from", "retries", "github", "assignee", "description", "tags", "scope", "repos", "skills", "base", "commits", "created_at", "updated_at", "images"]
+let taskKeys = ["parent", "depends", "relations", "title", "type", "domain", "size", "priority", "wave", "status", "tree", "session", "review", "blocked_from", "retries", "github", "assignee", "description", "tags", "scope", "repos", "skills", "base", "commits", "created_at", "updated_at", "images"]
 
 func taskSign(_ main: String) -> String {
 	var sign = ""

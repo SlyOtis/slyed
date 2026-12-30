@@ -6,11 +6,24 @@ struct Wires: View {
 	let pins: [String: CGRect]
 	let cords: [(String, String)]
 	let flying: [Signal]
+	var across = false
 
 	static let drop: CGFloat = 10
 
 	func path(_ from: String, _ to: String) -> Path? {
 		guard let a = pins[from], let b = pins[to] else { return nil }
+		if across {
+			let start = CGPoint(x: a.maxX, y: a.midY)
+			let end = CGPoint(x: b.minX, y: b.midY)
+			let bus = b.minX - Wires.drop
+			let radius = min(Wires.drop / 2, abs(end.y - start.y) / 2)
+			return Path {
+				$0.move(to: start)
+				$0.addArc(tangent1End: CGPoint(x: bus, y: start.y), tangent2End: CGPoint(x: bus, y: end.y), radius: radius)
+				$0.addArc(tangent1End: CGPoint(x: bus, y: end.y), tangent2End: end, radius: radius)
+				$0.addLine(to: end)
+			}
+		}
 		let level = a.minY < b.maxY && b.minY < a.maxY
 		let start = CGPoint(x: a.midX, y: level || a.minY < b.minY ? a.maxY : a.minY)
 		let end = CGPoint(x: b.midX, y: level || b.minY < a.minY ? b.maxY : b.minY)

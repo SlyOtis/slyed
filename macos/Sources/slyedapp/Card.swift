@@ -13,4 +13,7 @@ struct Card: Identifiable, Equatable {
 	let session: String
 	let updated: Date
 	let questions: Int
+	let priority: Int
+	let wave: Int
+	let depends: [String]
 }

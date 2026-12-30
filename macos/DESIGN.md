@@ -215,8 +215,20 @@ The live picture of the work, the first foldable section of the Process page (`S
 - **Ends:** Sessions, You, Knowledge, Build and tests and Git, a row of one-line modules a signal travels to or from. They name a state, never a count another section holds, and a click goes to that fact's home.
 - **Lanes:** one column per domain under a sub-head, its tasks in work or waiting as modules. **Integration:** the tasks landed in the range, in one row. The diagram scrolls sideways; it never stretches a module.
 - **Module:** a 220 pt tile that hugs its content: a `Lamp`, the state word, the title and, where there is one, a note line. A lit module takes its state colour at 35% as border.
-- **Wire:** a 1 pt `line` over a 4 pt `well` stroke between the ends, the lanes and the rail (`Wires.swift`). It leaves and enters at the middle of an edge and runs square along a bus 10 pt off a row, so it passes under no module or text. A signal lights its wire in its own colour, 1 pt over a 5 pt glow, and travels it as a dot. Nothing moves when no signal flies or `Governor` is still.
+- **Wire:** a 1 pt `line` over a 4 pt `well` stroke between the ends, the lanes and the rail (`Wires.swift`). It leaves and enters at the middle of an edge and runs square along a bus 10 pt off a row, so it passes under no module or text; on the Board's order it runs left to right, its bus 10 pt before the target. A signal lights its wire in its own colour, 1 pt over a 5 pt glow, and travels it as a dot. Nothing moves when no signal flies or `Governor` is still.
 - **What is happening:** the last 8 signals as rows, the legend beside the sub-head.
+
+### Board
+The tasks and the live work of every agent (`Board.swift`). Two icons over the upper part switch it between the lanes and the order, and the choice is kept.
+
+- **Lanes:** one column per status, its cards by focus, priority, domain, bugs first, then number.
+- **Order:** the open tasks as modules (`BoardGraph.swift`), one column per wave from left to right, the highest priority on top; a task with no wave stands in a last column, "unplaced". A module says the status, `blocked` when it waits, the domain, the priority and what it waits on. A wire runs from a task to each task that depends on it. A click opens the task as a card does. It scrolls both ways and nothing in it moves until the data changes.
+
+### Design page
+The boards of inspiration, screenshots and wireframe pages (`DesignSection.swift`). Board chips stand above the content while there are several boards.
+
+- **Flow:** every page of the board, and every linked image, as a frame with its name, run live and laid in columns from where the links start (`Flow.swift`). A link is a wire with an arrow and its label. The arrow icon of a frame starts a link and a click on another frame ends it, labelled by the field; the frame's context menu unlinks. A double click opens the frame.
+- **Open image or page:** two icons pick the mark, a dashed region or a `warn` marker box; a page has a third that hands clicks to the page. The comment in the field is saved on the mark as a task, and its badge shows the finding and task numbers.
 
 ### Tunnel
 The section of Settings that serves this Mac to the Android app (`UplinkSection.swift`): tiles for the switch with its `Lamp`, a fault in `bad`, one address per way in ("On this network", "From outside"), the pairing code with its QR, the paired devices, and last the ngrok authtoken, which is optional and never an error state. The QR holds `url`, `local` and `code`.

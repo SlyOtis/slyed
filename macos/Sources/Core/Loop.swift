@@ -728,7 +728,7 @@ enum Loop {
 		}
 		let done = Set(Tasks.files().filter { Tasks.get($0, "status") == "done" }.map { Tasks.get($0, "id") })
 		let flying = Tasks.files().filter { file in ["doing", "review", "testing"].contains(Tasks.get(file, "status")) && !candidates.contains { $0.id == Tasks.get(file, "id") } }.map { Tasks.items($0, "scope") }
-		let wave = Tasks.planned(candidates.map { (id: $0.id, depends: $0.depends, scope: $0.scope) }, max(free, 0), done: done, flight: flying).waves.first ?? []
+		let wave = Tasks.planned(Tasks.urgent(candidates) { $0.id }.map { (id: $0.id, depends: $0.depends, scope: $0.scope) }, max(free, 0), done: done, flight: flying).waves.first ?? []
 		for id in wave {
 			guard let file = Tasks.find(id), let chosen = candidates.first(where: { $0.id == id }) else { continue }
 			if Tasks.get(file, "status") == "draft", Tasks.tree([id], planned: true) != 0 { continue }

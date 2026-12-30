@@ -14,6 +14,7 @@ struct Shell: View {
 	@ObservedObject var depot: Depot
 	@FocusState private var tree: Bool
 	@State private var peek: (path: String, image: NSImage?)?
+	@State private var strip: Strip.Held?
 
 	init(model: Model, web: WKWebView, sheet: NSScrollView, pad: NSView, twin: NSView, aside: NSView) {
 		self.model = model
@@ -238,7 +239,7 @@ struct Shell: View {
 				}
 			}
 		}
-		.padding(6)
+		.padding(.vertical, 6)
 	}
 
 	func fileRow(_ agent: Agent, _ path: String) -> some View {
@@ -531,11 +532,18 @@ struct Shell: View {
 					if model.boardOpen {
 						let chat = !model.hidden.contains("chat")
 						Icon(name: "magnifyingglass", tip: "Search the board: the tasks by number, title, kind, status, branch and session, filtered by domain") { model.seek() }
+						BoardBar()
 						Queue(model: model, live: model.live)
 						Icon(name: chat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right", tip: chat ? "Hide the agents below the lanes" : "Show the agents below the lanes") { model.chat() }
 					}
 					if model.screen == "pulls" {
 						RemoteBar(model: model, remote: model.remote)
+					}
+					if let strip {
+						strip.view
+					}
+					if model.screen == "design" {
+						DesignTools(model: model, studio: model.studio)
 					}
 					if model.pull != nil, !model.paged {
 						Toggles {
@@ -594,13 +602,18 @@ struct Shell: View {
 							if !group.isEmpty {
 								ViewThatFits(in: .vertical) {
 									projects(group)
-									ScrollView { projects(group).background(Thin()) }.scrollIndicators(.visible)
+									ForEach(Array((0..<group.count).reversed()), id: \.self) { kept in
+										VStack(spacing: 0) {
+											Rest(model: model, paths: Array(index == 0 ? group.dropLast(kept) : group.dropFirst(kept)))
+											projects(index == 0 ? group.suffix(kept) : group.prefix(kept))
+										}
+									}
 								}
 								.layoutPriority(1)
 							}
 						}
 						if !model.plan.isEmpty || !model.waiting.isEmpty || !listed.isEmpty {
-							Color.clear.frame(height: 12)
+							Color.clear.frame(height: 0)
 								.overlay {
 									Color.clear.frame(height: 26)
 										.contentShape(Rectangle())
@@ -624,7 +637,7 @@ struct Shell: View {
 							}
 							.padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 2)
 							ScrollView {
-								review.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.vertical, 5)
+								review.fixedSize(horizontal: false, vertical: true).padding(.vertical, 5)
 									.background(GeometryReader { box in
 										Color.clear.onAppear { model.lofty = box.size.height }.onChange(of: box.size.height) { _, tall in model.lofty = tall }
 									})
@@ -641,7 +654,7 @@ struct Shell: View {
 						if !model.hidden.contains("agents") {
 							Crew(tick: model.tick) { crew in
 								if !model.tick.shown.isEmpty {
-									Color.clear.frame(height: 12)
+									Color.clear.frame(height: 0)
 										.overlay {
 											Color.clear.frame(height: 26)
 												.contentShape(Rectangle())
@@ -912,6 +925,7 @@ struct Shell: View {
 				}
 			}
 		}
+		.onPreferenceChange(Strip.self) { strip = $0 }
 	}
 }
 

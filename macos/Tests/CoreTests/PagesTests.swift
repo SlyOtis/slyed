@@ -1,0 +1,108 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Store
+import Testing
+import UniformTypeIdentifiers
+@testable import Core
+@testable import Kit
+
+private func fresh() throws -> (store: Store, dir: String) {
+	let dir = NSTemporaryDirectory() + "slycbar-pages-\(getpid())-\(UInt32.random(in: 0..<1000000))"
+	try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+	let store = try #require(Store(dir + "/x.db"))
+	#expect(store.exec("INSERT INTO projects (id, root, state, at) VALUES (0, '/design', '', '2026-01-01T00:00:00Z')"))
+	return (store, dir)
+}
+
+private func png() throws -> Data {
+	let context = try #require(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+	context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+	context.fill(CGRect(x: 0, y: 0, width: 32, height: 64))
+	let out = NSMutableData()
+	let target = try #require(CGImageDestinationCreateWithData(out as CFMutableData, UTType.png.identifier as CFString, 1, nil))
+	CGImageDestinationAddImage(target, try #require(context.makeImage()), nil)
+	#expect(CGImageDestinationFinalize(target))
+	return out as Data
+}
+
+@Test func pagesAreStoredOnceAndLinkedOnOneBoard() throws {
+	let (store, dir) = try fresh()
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	try "<p>home</p>".write(toFile: dir + "/home.html", atomically: true, encoding: .utf8)
+	let home = try #require(Design.page(store, [dir + "/home.html"], Design.flows, "", [:]).first?.image)
+	#expect(Design.page(store, [dir + "/home.html"], Design.flows, "", [:]).first?.image == home)
+	let web = try #require(Design.page(store, ["https://example.com/settings"], Design.flows, "", ["name": "settings", "height": "1600"]).first?.image)
+	#expect(Design.page(store, [dir + "/gone.html"], Design.flows, "", [:]).first?.image == nil)
+	#expect(store.rows("SELECT name, width, height, page FROM design_images ORDER BY id").map { "\($0.text(0)) \($0.int(1))x\($0.int(2)) \($0.text(3).hasPrefix("file://"))" } == ["home 1280x800 true", "settings 1280x1600 false"])
+	#expect(Design.link(store, home, web, "Settings button", false) == 0)
+	#expect(Design.link(store, home, web, "Gear", false) == 0)
+	#expect(Design.links(store).map { $0["label"] as? String } == ["Gear"])
+	let other = try #require(Design.page(store, ["https://example.com/other"], "elsewhere", "", [:]).first?.image)
+	#expect(Design.link(store, home, other, "", false) == 1)
+	#expect(Design.link(store, home, home, "", false) == 1)
+	#expect(Design.link(store, home, web, "", true) == 0)
+	#expect(Design.links(store).isEmpty)
+}
+
+@Test func aBoardTravelsThroughExportAndImport() throws {
+	let (store, dir) = try fresh()
+	let (other, apart) = try fresh()
+	defer { [dir, apart].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+	try "<p>home</p>".write(toFile: dir + "/home.html", atomically: true, encoding: .utf8)
+	let held = Design.board(store, "wire")
+	let image = try #require(Design.hold(store, held, (try png(), "logo.png", "logo.png"), "wire", "the mark", [:])?.image)
+	let home = try #require(Design.page(store, [dir + "/home.html"], "wire", "", [:]).first?.image)
+	let web = try #require(Design.page(store, ["https://example.com/a"], "wire", "", ["name": "a"]).first?.image)
+	#expect(Design.link(store, home, web, "Next", false) == 0)
+	#expect(Design.link(store, image, home, "", false) == 0)
+	#expect(Design.pinned(store, home, "bigger title", "present", [0.1, 0.2, 0.3, 0.4]) == 1)
+	#expect(Design.export(store, "wire", dir + "/out") == 0)
+	#expect(Design.export(store, "none", dir + "/out") == 1)
+	try FileManager.default.removeItem(atPath: dir + "/home.html")
+
+	#expect(Design.load(other, dir + "/out", [:]) == 0)
+	#expect(Design.load(other, dir + "/out/board.json", [:]) == 0)
+	#expect(other.rows("SELECT count(*) FROM design_images").first?.int(0) == 3)
+	#expect(Design.links(other).map { $0["label"] as? String ?? "" }.sorted() == ["", "Next"])
+	#expect(other.rows("SELECT text, x, y, w, h, task FROM design_pins").map { "\($0.text(0)) \($0.real(1)) \($0.real(4)) \($0.int(5))" } == ["bigger title 0.1 0.4 0"])
+	let page = try #require(other.rows("SELECT page FROM design_images WHERE name = 'home'").first?.text(0))
+	#expect(page.hasPrefix(URL(fileURLWithPath: apart).absoluteString) && URL(string: page).flatMap { try? String(contentsOf: $0, encoding: .utf8) } == "<p>home</p>")
+}
+
+@Test func aBoardThatNamesWhatItDoesNotHoldIsRefusedWhole() throws {
+	let (store, dir) = try fresh()
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	try """
+	{"board": "wire", "pages": [{"key": "a", "url": "https://example.com/a"}, {"key": "b", "file": "../b.html"}], "links": [{"from": "a", "to": "c"}]}
+	""".write(toFile: dir + "/board.json", atomically: true, encoding: .utf8)
+	#expect(Design.load(store, dir, [:]) == 1)
+	#expect(store.rows("SELECT count(*) FROM design_images").first?.int(0) == 0)
+}
+
+@Test func aCommentBecomesOneTaskWithTheRegionInIt() throws {
+	let pg = clusterHome()
+	let x = Served(pg: pg)
+	defer {
+		clusterDiscard(pg)
+		try? FileManager.default.removeItem(atPath: x.root)
+	}
+	try #require(x.prepare("{}"))
+	try #require(x.must(["project", "on"]) != nil)
+	try "<p>home</p>".write(toFile: x.root + "/home.html", atomically: true, encoding: .utf8)
+	let added = x.slybar(["design", "page", x.root + "/home.html"])
+	#expect(added.code == 0 && !added.out.contains("did not take"), "\(added)")
+	let comment = ["design", "comment", "1", "--x", "0.5", "--y", "0.25", "--w", "0.25", "--h", "0.5", "--tool", "marker", "--text", "the title is too small"]
+	let first = x.slybar(comment, from: "slyed")
+	#expect(first.code == 0 && first.out.contains("design: finding 1 on image 1 is task 1"), "\(first)")
+	let again = x.slybar(comment, from: "slyed")
+	#expect(again.code == 0 && again.out.contains("is task 1 already"), "\(again)")
+
+	let store = try #require(Store(x.root + "/store/slycbar.db"))
+	#expect(store.rows("SELECT type, domain, title FROM tasks").map { "\($0.text(0)) \($0.text(1)) \($0.text(2))" } == ["feature frontend the title is too small"])
+	#expect(store.rows("SELECT task, tool FROM design_pins").map { "\($0.int(0)) \($0.text(1))" } == ["1 marker"])
+	let body = try #require(store.rows("SELECT body FROM task_sections WHERE heading = 'Design comment'").first?.text(0))
+	#expect(body.contains("Comment: the title is too small") && body.contains("Page: home (image 1, board wireframes)") && body.contains("Region (marker): x 0.5 y 0.25 w 0.25 h 0.5 of 1280x800, in pixels 640 200 320 400") && body.contains("Screen: none"), "\(body)")
+	let shown = x.slybar(["design", "--json"])
+	#expect(shown.out.contains("\"task\":1") && shown.out.contains("\"links\":[]"), "\(shown)")
+}

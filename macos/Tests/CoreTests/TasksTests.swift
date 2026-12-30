@@ -159,6 +159,37 @@ import Testing
 	#expect(busy.blocked.isEmpty)
 }
 
+@Test func priorityOrdersTheQueueAndWavesRankTheRows() throws {
+	let x = Served()
+	defer { try? FileManager.default.removeItem(atPath: x.root) }
+	try #require(x.prepare("{}"))
+	for slug in ["one", "two", "three"] {
+		try #require(x.must(["tasks", "take", "Make " + slug, slug, "feature", "backend", "words", "--anyway"]) != nil)
+	}
+	try #require(x.must(["tasks", "put", "3", "depends", "[1]"]) != nil)
+	try #require(x.must(["tasks", "put", "2", "priority", "5"]) != nil)
+	#expect(x.slybar(["tasks", "put", "1", "priority", "high"]).code == 2)
+	#expect(x.must(["tasks", "get", "2", "priority"])?.trimmingCharacters(in: .whitespacesAndNewlines) == "5")
+	#expect(x.must(["tasks", "get", "1", "priority"])?.trimmingCharacters(in: .whitespacesAndNewlines) == "")
+	#expect(x.must(["tasks", "next"])?.contains("next: 2\t") == true)
+	let board = try #require(x.must(["tasks", "board"]))
+	#expect(board.contains("priority 5"))
+	let first = try #require(board.range(of: "  2\tfeature"))
+	let second = try #require(board.range(of: "  1\tfeature"))
+	#expect(first.lowerBound < second.lowerBound)
+	func rows(_ extra: [String] = []) throws -> [String: [String: String]] {
+		let said = try #require(x.must(["tasks", "rows", "--json", "--keys", "priority,wave"] + extra))
+		let list = try #require((try JSONSerialization.jsonObject(with: Data(said.utf8))) as? [[String: String]])
+		return Dictionary(uniqueKeysWithValues: list.map { ($0["id"] ?? "", $0) })
+	}
+	let ranked = try rows()
+	#expect(ranked["1"]?["wave"] == "1" && ranked["2"]?["wave"] == "1" && ranked["3"]?["wave"] == "2")
+	#expect(ranked["2"]?["priority"] == "5")
+	try #require(x.must(["tasks", "put", "1", "status", "done"]) != nil)
+	let after = try rows()
+	#expect(after["1"]?["wave"] == "" && after["3"]?["wave"] == "1")
+}
+
 @Test func propertiesGoStaleWhenCoveredBlobsChange() {
 	let held = [(name: "a", path: "x.swift", blob: "1"), (name: "a", path: "y.swift", blob: "2"), (name: "b", path: "z.swift", blob: "3")]
 	let now = ["x.swift": "1", "y.swift": "9"]
@@ -568,8 +599,8 @@ private func stored(_ x: Served) -> Store? {
 	x.commit(x.app, "a.txt")
 	let said = Base.parse(x.hook(["hook_event_name": "SessionStart", "session_id": "s1", "cwd": x.checkout]).out)
 	let text = (said?["hookSpecificOutput"] as? Json)?["additionalContext"] as? String ?? ""
-	#expect(text.contains("Put one question to the user with the AskUserQuestion tool"))
-	#expect(text.contains("never a yes or no question: \"Which parts of Slyed are on in " + x.checkout))
+	#expect(text.contains("Put two questions to the user with the AskUserQuestion tool"))
+	#expect(text.contains("The first: \"Use Slyed in " + x.checkout) && text.contains("put the second: \"Which parts of Slyed are on in " + x.checkout))
 	#expect(text.contains("slyed project on --parts <the parts picked, lowercase, separated by commas> --root " + x.checkout))
 	#expect(text.contains("slyed project off --root " + x.checkout))
 	#expect(text.contains("never edit .claude/settings.local.json yourself"))
@@ -1280,7 +1311,7 @@ private func mcp(_ x: Served, _ tool: String, in dir: String? = nil) -> String? 
 	let polling: Json = ["tool_name": "Bash", "tool_input": ["command": "sleep 30"] as Json]
 	for event in ["SessionStart", "UserPromptSubmit"] {
 		let text = told(event)
-		#expect(text.contains("Put one question to the user with the AskUserQuestion tool"))
+		#expect(text.contains("Put two questions to the user with the AskUserQuestion tool"))
 		#expect(text.contains("Which parts of Slyed are on in " + plain))
 		#expect(text.contains("slyed project on --parts <the parts picked, lowercase, separated by commas> --root " + plain))
 		#expect(text.contains("slyed project off --root " + plain))

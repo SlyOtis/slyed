@@ -9,6 +9,8 @@ struct Pin: Identifiable, Equatable {
 	let text: String
 	var status: String
 	let round: Int
+	let tool: String
+	let task: Int
 
 	var tint: Color {
 		status == "resolved" ? Ink.good : status == "present" ? Ink.bad : status == "partial" ? Ink.warn : Ink.dim

@@ -9,6 +9,9 @@ final class BoardLanes: ObservableObject {
 	static let shared = BoardLanes()
 	static let cli = NSHomeDirectory() + "/.local/bin/slyed"
 	@Published var busy: Set<String> = []
+	@Published var graphed = UserDefaults.standard.bool(forKey: "board.graph") {
+		didSet { UserDefaults.standard.set(graphed, forKey: "board.graph") }
+	}
 	@Published var cleaned = Set(UserDefaults.standard.stringArray(forKey: "board.cleaned") ?? [])
 
 	static func rows(_ repo: String, _ status: String, _ keys: [String]) -> [[String: String]]? {
@@ -26,12 +29,12 @@ final class BoardLanes: ObservableObject {
 			var read: Set<String> = []
 			var fresh: [Card] = []
 			for repo in repos {
-				guard let rows = BoardLanes.rows(repo, status, ["title", "type", "domain", "status", "tree", "session", "updated_at"]) else { continue }
+				guard let rows = BoardLanes.rows(repo, status, ["title", "type", "domain", "status", "tree", "session", "updated_at", "priority", "wave", "depends"]) else { continue }
 				read.insert(repo)
 				for task in rows {
 					let number = task["id"] ?? ""
 					fresh.append(Card(id: repo + "#" + number, repo: repo, number: number, title: task["title"] ?? "", kind: task["type"] ?? "", domain: task["domain"] ?? "", status: task["status"].flatMap { $0.isEmpty ? nil : $0 } ?? "draft",
-						tree: task["tree"] ?? "", session: task["session"] ?? "", updated: stamp.date(from: task["updated_at"] ?? "") ?? .distantPast, questions: Int(task["asked"] ?? "") ?? 0))
+						tree: task["tree"] ?? "", session: task["session"] ?? "", updated: stamp.date(from: task["updated_at"] ?? "") ?? .distantPast, questions: Int(task["asked"] ?? "") ?? 0, priority: Int(task["priority"] ?? "") ?? 0, wave: Int(task["wave"] ?? "") ?? 0, depends: (task["depends"] ?? "").split { !$0.isNumber }.map(String.init)))
 				}
 			}
 			let ids = Set(fresh.map(\.id))

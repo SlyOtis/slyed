@@ -25,6 +25,13 @@ final class Studio: ObservableObject {
 	@Published var hint = ""
 	@Published var captured: [String: [Capture]] = [:]
 	@Published var listed = ""
+	@Published var joins: [Join] = []
+	@Published var tool = "box"
+	@Published var live = false
+	@Published var linking = 0
+	var leaves: [Int: Leaf] = [:]
+	var page: () -> Void = {}
+	var join: (Int, Int, Bool) -> Void = { _, _, _ in }
 	var root = ""
 	var load: () -> Void = {}
 	var add: ([String]) -> Void = { _ in }
@@ -63,6 +70,14 @@ final class Studio: ObservableObject {
 	var compared: [Concept] {
 		let set = concepts.filter { compare.contains($0.id) }
 		return Array((set.count >= 2 ? set : concepts).prefix(4))
+	}
+
+	func leaf(_ shot: Shot, _ live: Bool) -> Leaf? {
+		guard let target = URL(string: shot.page) else { return nil }
+		let held = leaves[shot.id].flatMap { $0.target == target && $0.wide == Double(shot.width) ? $0 : nil } ?? Leaf(target, Double(shot.width))
+		held.live = live
+		leaves[shot.id] = held
+		return held
 	}
 
 	func slot(_ id: String) -> String {
@@ -185,10 +200,10 @@ final class Studio: ObservableObject {
 			captured[one.id] = (shown[name] ?? []).sorted { $0.id > $1.id }
 		}
 		let tied = Set(shown.values.flatMap { $0.map(\.id) })
-		let unmatched = shots.filter { screened.contains($0.board) && !tied.contains($0.id) }.sorted { $0.id < $1.id }.map { shot in
+		let unmatched = shots.filter { $0.page.isEmpty && screened.contains($0.board) && !tied.contains($0.id) }.sorted { $0.id < $1.id }.map { shot in
 			Sketch(id: "i:\(shot.id)", kind: "screen", label: (shot.name as NSString).deletingPathExtension, image: shot.id, width: shot.width, height: shot.height)
 		}
-		let ink = shots.filter { !screened.contains($0.board) }.map { shot in
+		let ink = shots.filter { $0.page.isEmpty && !screened.contains($0.board) }.map { shot in
 			Sketch(id: "i:\(shot.id)", kind: "inspiration", label: (shot.name as NSString).deletingPathExtension, image: shot.id, width: shot.width, height: shot.height, group: boards.first { $0.id == shot.board }?.name ?? "")
 		}
 		let all = parts + unmatched + ink

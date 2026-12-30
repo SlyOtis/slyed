@@ -30,6 +30,15 @@ struct DesignSection: View {
 				.frame(maxWidth: .infinity)
 				.clipped()
 				.clipShape(RoundedRectangle(cornerRadius: Ink.row))
+				.overlay {
+					if !shot.page.isEmpty {
+						VStack(spacing: 4) {
+							Image(systemName: "globe").font(.system(size: 18))
+							Text(shot.name).font(.system(size: 11)).lineLimit(1)
+						}
+						.foregroundStyle(Ink.dim).padding(.horizontal, 6)
+					}
+				}
 				.overlay(alignment: .topLeading) {
 					Text("\(at + 1)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color.white)
 						.padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(Color.black.opacity(0.55))).padding(4)
@@ -100,38 +109,79 @@ struct DesignSection: View {
 			let wide = min(box.size.width, box.size.height * ratio)
 			let tall = wide / ratio
 			ZStack(alignment: .topLeading) {
-				Plate(db: studio.store, id: studio.opened, full: true).frame(width: wide, height: tall)
+				if let shot, !shot.page.isEmpty, let leaf = studio.leaf(shot, studio.live) {
+					Web(view: leaf).id(shot.id).frame(width: wide, height: tall)
+				} else {
+					Plate(db: studio.store, id: studio.opened, full: true).frame(width: wide, height: tall)
+				}
 				ForEach(shot?.pins ?? []) { pin in
-					Rectangle().strokeBorder(pin.tint, lineWidth: 2)
-						.background(pin.tint.opacity(0.12))
+					Rectangle().strokeBorder(pin.tint, lineWidth: pin.tool == "marker" ? 0 : 2)
+						.background(pin.tool == "marker" ? Ink.warn.opacity(0.35) : pin.tint.opacity(0.12))
 						.frame(width: max(8, pin.frame.width * wide), height: max(8, pin.frame.height * tall))
 						.overlay(alignment: .topLeading) {
-							Text("\(pin.n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color.white).padding(.horizontal, 4).background(Capsule().fill(pin.tint)).offset(x: -6, y: -8)
+							Text(pin.task > 0 ? "\(pin.n) · #\(pin.task)" : "\(pin.n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color.white).padding(.horizontal, 4).background(Capsule().fill(pin.tint)).offset(x: -6, y: -8)
 						}
 						.offset(x: pin.frame.minX * wide, y: pin.frame.minY * tall)
-						.tip("\(pin.n) \(pin.status): \(pin.text)")
+						.tip("\(pin.n) \(pin.status)" + (pin.task > 0 ? ", task \(pin.task)" : "") + ": \(pin.text)")
 				}
 				if let region = studio.region {
-					Rectangle().strokeBorder(Ink.accent, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+					Rectangle().strokeBorder(Ink.accent, style: StrokeStyle(lineWidth: studio.tool == "marker" ? 0 : 2, dash: [5, 3]))
+						.background(studio.tool == "marker" ? Ink.warn.opacity(0.35) : Color.clear)
 						.frame(width: region.width * wide, height: region.height * tall)
 						.offset(x: region.minX * wide, y: region.minY * tall)
 				}
 			}
 			.frame(width: wide, height: tall)
-			.contentShape(Rectangle()).cursor(.crosshair)
+			.contentShape(Rectangle()).cursor(studio.live ? .arrow : .crosshair)
 			.gesture(DragGesture(minimumDistance: 4).onChanged { drag in
 				let a = CGPoint(x: min(max(drag.startLocation.x / wide, 0), 1), y: min(max(drag.startLocation.y / tall, 0), 1))
 				let b = CGPoint(x: min(max(drag.location.x / wide, 0), 1), y: min(max(drag.location.y / tall, 0), 1))
 				studio.region = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
-			})
+			}, including: studio.live ? .subviews : .all)
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
 		.overlay(alignment: .topTrailing) {
-			Icon(name: "xmark", tip: "Back to the grid") {
-				studio.opened = 0
-				studio.region = nil
+			HStack(spacing: 2) {
+				Icon(name: "rectangle.dashed", on: !studio.live && studio.tool == "box", tip: "Select a region and comment on it") { mark("box", shot) }
+				Icon(name: "highlighter", on: !studio.live && studio.tool == "marker", tip: "Highlight a spot and comment on it") { mark("marker", shot) }
+				if shot?.page.isEmpty == false {
+					Icon(name: "hand.point.up.left", on: studio.live, tip: "Use the page: click and type in it") {
+						studio.live = true
+						studio.region = nil
+					}
+				}
+				Icon(name: "xmark", tip: "Back") {
+					studio.opened = 0
+					studio.region = nil
+					studio.live = false
+				}
+			}
+			.padding(2).background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.slab))
+		}
+		.onChange(of: studio.opened) { studio.live = false }
+	}
+
+	func mark(_ tool: String, _ shot: Shot?) {
+		if studio.live, let shot { studio.leaf(shot, false)?.settle() }
+		studio.live = false
+		studio.tool = tool
+	}
+
+	var boards: some View {
+		ScrollView(.horizontal) {
+			HStack(spacing: 4) {
+				ForEach(studio.boards) { board in
+					chip(board.name, board.id == studio.board) {
+						studio.board = board.id
+						studio.at = -1
+						studio.picked = []
+						studio.linking = 0
+					}
+				}
 			}
 		}
+		.scrollIndicators(.hidden)
+		.fixedSize(horizontal: false, vertical: true)
 	}
 
 	var findings: some View {
@@ -139,7 +189,7 @@ struct DesignSection: View {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 4) {
 					if studio.pins.isEmpty {
-						Text("No finding on this board. Double click an image, drag a rectangle over the spot and pin it with the text in the field.").font(.system(size: 12)).foregroundStyle(Ink.dim)
+						Text("No finding on this board. Double click an image or page, select or highlight the spot, write the comment in the field and save it as a task.").font(.system(size: 12)).foregroundStyle(Ink.dim)
 					}
 					ForEach(Array(studio.pins.enumerated()), id: \.element.id) { at, pin in
 						let current = at == studio.at
@@ -151,6 +201,9 @@ struct DesignSection: View {
 									Text("\(pin.n)").font(.system(size: 12, weight: .bold)).monospacedDigit()
 									Text(pin.status == "present" ? "still present" : pin.status == "partial" ? "partly resolved" : pin.status).font(.system(size: 11)).foregroundStyle(pin.tint)
 									Text("round \(pin.round)").font(.system(size: 10)).foregroundStyle(Ink.dim)
+										if pin.task > 0 {
+											Text("task \(pin.task)").font(.system(size: 10)).foregroundStyle(Ink.accent)
+										}
 								}
 								Text(pin.text).font(.system(size: 12))
 							}
@@ -309,6 +362,10 @@ struct DesignSection: View {
 		let concept = studio.part == "concepts" && studio.at >= 0 && studio.at < studio.concepts.count ? studio.concepts[studio.at] : nil
 		GeometryReader { box in
 		ZStack(alignment: .bottomTrailing) {
+			VStack(alignment: .leading, spacing: 6) {
+			if studio.boards.count > 1, ["grid", "flow", "findings"].contains(studio.part), studio.opened == 0 {
+				boards
+			}
 			Group {
 				switch studio.part {
 				case "findings": findings
@@ -316,6 +373,8 @@ struct DesignSection: View {
 				case "spec": ScrollView { spec.background(Thin()) }.scrollIndicators(.visible)
 				case "grid":
 					if studio.opened > 0 { large } else { grid }
+				case "flow":
+					if studio.opened > 0 { large } else { Flow(studio: studio) }
 				default:
 					Outline(model: model, studio: studio, sight: sight)
 						.onDrop(of: [.fileURL, .url, .image], isTargeted: nil) { providers in
@@ -324,47 +383,25 @@ struct DesignSection: View {
 						}
 				}
 			}
-			.frame(maxHeight: .infinity)
-			.frame(minHeight: studio.opened > 0 && studio.part == "grid" ? 260 : nil)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.frame(minHeight: studio.opened > 0 ? 260 : nil)
+			}
 			VStack(alignment: .trailing, spacing: 6) {
 			if studio.part == "canvas" {
 				Enlarger(sight: sight, model: model, step: { sight.zoom = $0 == 0 ? 1 : min(4, max(0.25, sight.zoom * (1 + $0 * 4))) }, noun: "canvas")
 			}
 			VStack(spacing: 4) {
-				Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Drag a rectangle on the image, write the finding here and pin it" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject; or a url to add, or a name for a new concept" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen, an image url to add, or a name for a new concept" : "A name for a new concept, or a url to add", deep: 0)
+				Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject; or a url to add, or a name for a new concept" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen, an image url to add, or a name for a new concept" : "A name for a new concept, or a url to add", deep: 0)
 				HStack(spacing: 2) {
-					if studio.part != "spec", studio.part != "canvas" {
+					if !["spec", "canvas", "flow"].contains(studio.part) {
 						Icon(name: "chevron.up", tip: "Previous, ⌥↑") { model.stepDesign(false) }
 						Icon(name: "chevron.down", tip: "Next, ⌥↓") { model.stepDesign(true) }
 					}
-					Toggles {
-						Icon(name: "point.3.connected.trianglepath.dotted", on: studio.part == "canvas", tip: "The canvas: the screens and components of this project as a graph, with the inspiration images beside it") { studio.part = "canvas"; studio.at = -1; studio.opened = 0 }
-						Icon(name: "square.grid.3x3", on: studio.part == "grid", tip: "The images of the board") { studio.part = "grid"; studio.at = studio.shown.isEmpty ? -1 : 0 }
-						Icon(name: "pin", on: studio.part == "findings", tip: "The findings pinned on the board, numbered across rounds") { studio.part = "findings"; studio.at = studio.pins.isEmpty ? -1 : 0 }
-						Icon(name: "rectangle.split.3x1", on: studio.part == "concepts", tip: "The concepts side by side, two to four compared") { studio.part = "concepts"; studio.at = studio.concepts.isEmpty ? -1 : 0 }
-						Icon(name: "textformat.size", on: studio.part == "spec", tip: "The spec built from the chosen concept, live") { studio.part = "spec" }
-					}
-					.padding(.leading, 6)
-					if studio.part == "grid" {
-						Slider(value: $studio.zoom, in: 80...360).frame(minWidth: 40, maxWidth: 90).controlSize(.mini).cursor(.pointingHand).tip("Zoom the grid").padding(.leading, 6)
-					}
-					if studio.part == "grid", !studio.picked.isEmpty {
-						Text("\(studio.picked.count) selected").font(.system(size: 11)).foregroundStyle(Ink.dim).padding(.leading, 6)
-						Icon(name: "trash", tip: "Take the selected images off the board") { studio.remove() }
-					}
-					if let mood = studio.mood, mood.kind == "screens", studio.part != "spec" {
-						Icon(name: "arrow.clockwise.circle", tip: "New round: every finding not resolved becomes unverified, round \(mood.round + 1)") { studio.round() }
-					}
 					Spacer(minLength: 6)
-					Icon(name: "photo.badge.plus", tip: "Add image files") { studio.files() }
-					Icon(name: "doc.on.clipboard", tip: "Paste an image, files or a url") { studio.paste() }
-					Icon(name: "link.badge.plus", tip: "Add the url in the field to the board") { model.urlDesign() }
-					Icon(name: "plus.rectangle.on.rectangle", tip: "Make a concept named by the field") { studio.make() }
-						.padding(.trailing, 6)
 					Verdict(accept: false, on: false, tip: "Send the text to the Claude Code session of this project, with the board and what is in focus", symbol: "paperplane") { model.askDesign() }
 						.padding(.trailing, 6)
-					if studio.opened > 0, studio.part == "grid" {
-						Verdict(accept: true, on: false, tip: "Pin the rectangle with the text in the field", symbol: "pin") { studio.pin() }
+					if studio.opened > 0, ["grid", "flow"].contains(studio.part) {
+						Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection as a task", symbol: "pin") { studio.pin() }
 					} else if studio.part == "spec" {
 						Verdict(accept: true, on: false, tip: "Keep the spec; agents read it with slyed design get") { studio.keep() }
 					} else if let pin {
