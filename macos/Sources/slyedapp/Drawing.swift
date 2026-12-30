@@ -41,8 +41,6 @@ struct Drawing: View {
 	}
 
 	final class Nest {
-		static let steps: [CGFloat] = [0.2, 0.45, 0.9]
-		static let closest: CGFloat = 4
 		static let most = 900
 		static let card = CGSize(width: 150, height: 24)
 		var nodes: [Node] = []
@@ -93,10 +91,6 @@ struct Drawing: View {
 			case "symbol": return ["const", "variable"].contains(node.form) ? 3 : 2
 			default: return 1
 			}
-		}
-
-		static func level(_ scale: CGFloat) -> Int {
-			steps.filter { scale >= $0 }.count
 		}
 
 		func pack(_ list: [Int]) -> ([CGPoint], CGSize) {
@@ -162,33 +156,6 @@ struct Drawing: View {
 			for kid in kids[n] {
 				settle(kid, CGPoint(x: origin.x + frames[kid].minX, y: origin.y + frames[kid].minY))
 			}
-		}
-
-		func walk(_ view: CGRect, _ scale: CGFloat, _ visit: (Int, Bool) -> Void) {
-			let level = Nest.level(scale)
-			func step(_ n: Int) {
-				let box = frames[n]
-				guard box.intersects(view), box.width * scale >= 3 else { return }
-				let open = box.width * scale >= 28 && kids[n].contains { ranks[$0] <= level }
-				visit(n, open)
-				guard open else { return }
-				for kid in kids[n] where ranks[kid] <= level {
-					step(kid)
-				}
-			}
-			for n in tops where ranks[n] <= level {
-				step(n)
-			}
-		}
-
-		func hit(_ point: CGPoint, _ scale: CGFloat) -> Node? {
-			var found: Node?
-			walk(CGRect(x: point.x, y: point.y, width: 0.01, height: 0.01), scale) { n, _ in
-				if frames[n].contains(point) {
-					found = nodes[n]
-				}
-			}
-			return found
 		}
 
 		var unit: CGFloat {
@@ -258,130 +225,6 @@ struct Drawing: View {
 		}
 	}
 
-	struct Atlas: View, Equatable {
-		let nest: Nest
-		let scale: CGFloat
-		let shift: CGPoint
-		let over: String
-		let root: String
-
-		static func == (a: Atlas, b: Atlas) -> Bool {
-			a.nest === b.nest && a.scale == b.scale && a.shift == b.shift && a.over == b.over && a.root == b.root
-		}
-
-		var body: some View {
-			Canvas { context, size in
-				var drawn: [String: CGRect] = [:]
-				var leaves: [String] = []
-				var tones: [String: Color] = [:]
-				var marks: [String: GraphicsContext.ResolvedImage] = [:]
-				func tone(_ look: String) -> Color {
-					if let held = tones[look] { return held }
-					let made = Color(nsColor: Drawing.tint(look))
-					tones[look] = made
-					return made
-				}
-				nest.walk(CGRect(x: -shift.x / scale, y: -shift.y / scale, width: size.width / scale, height: size.height / scale), scale) { n, open in
-					let node = nest.nodes[n]
-					let frame = nest.frames[n]
-					let box = CGRect(x: frame.minX * scale + shift.x, y: frame.minY * scale + shift.y, width: frame.width * scale, height: frame.height * scale)
-					let look = node.look
-					let tint = tone(look)
-					let held = node.id == over
-					drawn[node.id] = box
-					if !open {
-						leaves.append(node.id)
-					}
-					let shape = Path(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: min(Ink.row, box.height / 4))
-					context.fill(shape, with: .color(tint.opacity(held ? 0.3 : open ? 0.04 : 0.14)))
-					context.stroke(shape, with: .color(node.id == root ? Ink.accent : tint.opacity(held ? 1 : 0.45)), lineWidth: node.id == root ? 2 : 1)
-					let head = open ? nest.heads[n] * scale : box.height
-					guard box.width >= 30, head >= 9 else { return }
-					let font = min(11, max(7.5, head * 0.55))
-					let line = font * 1.35
-					let top = box.minY + max(0, (min(head, 28) - line) / 2)
-					var left = box.minX + 4
-					var right = box.maxX - 4
-					if box.width >= 48, head >= 14 {
-						let mark = marks[look] ?? context.resolve(Image(systemName: Drawing.glyphs[look] ?? "circle"))
-						marks[look] = mark
-						var ink = mark
-						ink.shading = .color(tint)
-						let fit = font / max(mark.size.width, mark.size.height, 1)
-						let drawing = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
-						context.draw(ink, in: CGRect(x: left + (font - drawing.width) / 2, y: top + (line - drawing.height) / 2, width: drawing.width, height: drawing.height))
-						left += font + 4
-					}
-					let links = nest.near[node.id]?.count ?? 0
-					if links > 0, !open, box.width >= 110 {
-						context.draw(Text("\(links)").font(.system(size: font * 0.85, weight: .semibold)).foregroundColor(tint), at: CGPoint(x: right, y: top + line / 2), anchor: .trailing)
-						right -= 26
-					}
-					guard right - left >= 14 else { return }
-					let name = ["dir", "package", "file"].contains(node.kind) ? (node.label as NSString).lastPathComponent : node.label
-					context.draw(Text(name).font(.system(size: font, weight: .semibold)).foregroundColor(Ink.fg), in: CGRect(x: left, y: top, width: right - left, height: line))
-				}
-				func curve(_ path: inout Path, _ a: CGRect, _ b: CGRect) {
-					let from = CGPoint(x: a.midX, y: a.midY), to = CGPoint(x: b.midX, y: b.midY)
-					let bend = max(abs(to.y - from.y) * 0.5, 16)
-					path.move(to: from)
-					path.addCurve(to: to, control1: CGPoint(x: from.x, y: from.y + bend), control2: CGPoint(x: to.x, y: to.y - bend))
-				}
-				func wire(_ path: Path, _ tie: Tie, _ strong: Bool) {
-					let look = tie.rel == "imports" ? "dependency" : nest.at[tie.to].map { nest.nodes[$0].look } ?? "symbol"
-					context.stroke(path, with: .color(tone(look).opacity(strong ? 1 : over.isEmpty ? 0.35 : 0.1)), style: StrokeStyle(lineWidth: strong ? 1.6 : 0.8, dash: [3, 3]))
-				}
-				let ends = Set(leaves)
-				var seen: [Tie] = []
-				for id in leaves where seen.count <= 600 {
-					for tie in nest.near[id] ?? [] where tie.from == id && ends.contains(tie.to) {
-						seen.append(tie)
-					}
-				}
-				if seen.count <= 600 {
-					for (_, held) in Dictionary(grouping: seen, by: { $0.rel == "imports" ? "" : nest.at[$0.to].map { nest.nodes[$0].look } ?? "" }) {
-						var path = Path()
-						for tie in held {
-							if let a = drawn[tie.from], let b = drawn[tie.to] { curve(&path, a, b) }
-						}
-						wire(path, held[0], false)
-					}
-				}
-				for tie in (nest.near[over] ?? []).prefix(300) {
-					var other = tie.from == over ? tie.to : tie.from
-					while drawn[other] == nil, let n = nest.at[other] {
-						other = nest.nodes[n].parent
-					}
-					guard other != over, let here = drawn[over], let there = drawn[other] else { continue }
-					var path = Path()
-					curve(&path, tie.from == over ? here : there, tie.from == over ? there : here)
-					wire(path, tie, true)
-				}
-			}
-		}
-	}
-
-	struct Overview: View, Equatable {
-		let nest: Nest
-
-		static func == (a: Overview, b: Overview) -> Bool {
-			a.nest === b.nest
-		}
-
-		var body: some View {
-			Canvas { context, size in
-				let unit = size.width / nest.size.width
-				var tones: [String: Color] = [:]
-				for (n, frame) in nest.frames.enumerated() where nest.ranks[n] <= 1 {
-					let look = nest.nodes[n].look
-					let tint = tones[look] ?? Color(nsColor: Drawing.tint(look))
-					tones[look] = tint
-					context.fill(Path(CGRect(x: frame.minX * unit, y: frame.minY * unit, width: max(1, frame.width * unit), height: max(1, frame.height * unit))), with: .color(tint.opacity(nest.ranks[n] == 0 ? 0.1 : 0.6)))
-				}
-			}
-		}
-	}
-
 	struct Tie {
 		let from: String
 		let to: String
@@ -433,6 +276,14 @@ struct Drawing: View {
 	@State private var heavy = false
 	@State private var aim: CGPoint?
 	@State private var grip: CGPoint?
+	@State private var circuit = Circuit()
+	@State private var hand: [String: Bool] = [:]
+	@State private var functions = false
+	@State private var mark: [String] = []
+	@State private var lit: [String] = []
+	@State private var sites: [Circuit.Site]?
+	@State private var reading = false
+	@State private var turn = 0
 
 	var shown: String {
 		chosen.isEmpty ? scope : chosen
@@ -543,8 +394,12 @@ struct Drawing: View {
 		return (spots, links)
 	}
 
+	static func parents(_ all: [Node]) -> [String: String] {
+		Dictionary(all.map { ($0.id, $0.parent) }) { first, _ in first }
+	}
+
 	static func arrange(_ nodes: [Node], _ all: [Node], _ ties: [Tie], _ mapped: Bool, _ heavy: Bool, _ far: CGFloat, _ aim: SCNVector3) -> (Nest, Tier, ([Galaxy.Spot], [(String, String)])) {
-		let nest = Nest(nodes, ties, Dictionary(all.map { ($0.id, $0.parent) }) { first, _ in first })
+		let nest = Nest(nodes, ties, parents(all))
 		return (nest, mapped ? Tier() : tier(nodes), heavy ? nest.spread(far, aim) : lay(nodes, ties))
 	}
 
@@ -759,13 +614,17 @@ struct Drawing: View {
 		}
 	}
 
+	func fitted(_ map: CGSize, _ pane: CGSize) -> CGFloat {
+		max(min(pane.width / map.width, pane.height / map.height) * 0.96, 0.001)
+	}
+
 	func pose(_ by: CGFloat, _ spot: CGPoint?) -> (scale: CGFloat, aim: CGPoint) {
 		let fit = camera.fit
 		func held(_ scale: CGFloat) -> CGFloat {
-			min(Nest.closest, max(fit * 0.5, scale))
+			min(Circuit.closest, max(fit * 0.5, scale))
 		}
 		let from = held(fit * zoom), next = held(from * by)
-		let middle = aim ?? CGPoint(x: nest.size.width / 2, y: nest.size.height / 2)
+		let middle = aim ?? CGPoint(x: circuit.size.width / 2, y: circuit.size.height / 2)
 		guard let spot else { return (next, middle) }
 		let x = spot.x - camera.size.width / 2, y = spot.y - camera.size.height / 2
 		return (next, CGPoint(x: middle.x + x / from - x / next, y: middle.y + y / from - y / next))
@@ -783,23 +642,111 @@ struct Drawing: View {
 
 	func slide(_ x: CGFloat, _ y: CGFloat, _ from: CGPoint) {
 		let scale = pose(1, nil).scale
-		aim = CGPoint(x: min(nest.size.width, max(0, from.x - x / scale)), y: min(nest.size.height, max(0, from.y - y / scale)))
+		aim = CGPoint(x: min(circuit.size.width, max(0, from.x - x / scale)), y: min(circuit.size.height, max(0, from.y - y / scale)))
+	}
+
+	func relay(_ still: String = "", then: ((Circuit, CGFloat) -> (aim: CGPoint, scale: CGFloat)?)? = nil) {
+		turn += 1
+		let stamp = turn
+		let list = nodes, all = loaded, tied = ties, by = hand, full = functions
+		DispatchQueue.global(qos: .userInitiated).async {
+			let made = Circuit(list, tied, Drawing.parents(all), hand: by, functions: full)
+			DispatchQueue.main.async {
+				guard stamp == turn else { return }
+				let now = pose(1, nil)
+				var next = now
+				if let n = circuit.at[still], let m = made.at[still], !circuit.frames[n].isNull, !made.frames[m].isNull {
+					next.aim = CGPoint(x: now.aim.x + made.frames[m].minX - circuit.frames[n].minX, y: now.aim.y + made.frames[m].minY - circuit.frames[n].minY)
+				}
+				if let found = then?(made, now.scale) {
+					next = (found.scale, found.aim)
+				}
+				circuit = made
+				camera.fit = fitted(made.size, camera.size)
+				zoom = next.scale / camera.fit
+				aim = next.aim
+			}
+		}
+	}
+
+	func toggle(_ id: String) {
+		guard let n = circuit.at[id] else { return }
+		hand[id] = !circuit.open[n]
+		relay(id)
+	}
+
+	func level(_ full: Bool) {
+		guard functions != full else { return }
+		functions = full
+		hand = [:]
+		zoom = 1
+		aim = nil
+		relay(then: { made, _ in (CGPoint(x: made.size.width / 2, y: made.size.height / 2), fitted(made.size, camera.size)) })
+	}
+
+	func select(_ ids: [String]) {
+		mark = ids
+		sites = nil
+		reading = false
+		guard ids.count == 1, ids[0].hasPrefix("symbol:") else { return }
+		let id = ids[0]
+		let dir = folder
+		DispatchQueue.global(qos: .userInitiated).async {
+			let ran = call(Drawing.cli, ["graph", "uses", id, "--json"], dir: dir.isEmpty ? nil : dir)
+			let found = (try? JSONSerialization.jsonObject(with: ran.out)) as? [String: Any]
+			let list = (found?["sites"] as? [[String: Any]] ?? []).map { one in
+				Circuit.Site(path: one["path"] as? String ?? "", line: one["line"] as? Int ?? 0, symbol: one["symbol"] as? String ?? "", label: one["label"] as? String ?? "")
+			}
+			DispatchQueue.main.async {
+				guard mark == [id] else { return }
+				sites = list
+				if ran.code != 0 {
+					model.status = String(decoding: ran.err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+				}
+			}
+		}
+	}
+
+	func reveal(_ id: String) {
+		guard let n = circuit.at[id] else { return }
+		for up in circuit.chain(n).dropLast() where !circuit.open[up] || circuit.nodes[up].kind == "file" {
+			hand[circuit.nodes[up].id] = true
+		}
+		if circuit.nodes[n].kind == "file" {
+			hand[id] = true
+		}
+		relay(then: { made, scale in
+			guard let m = made.at[id], !made.frames[m].isNull else { return nil }
+			let box = made.frames[m]
+			let next = max(scale, 0.9)
+			return (CGPoint(x: box.midX, y: min(box.midY, box.minY + camera.size.height * 0.3 / next)), next)
+		})
 	}
 
 	var plane: some View {
 		GeometryReader { area in
-			let fit = min(area.size.width / nest.size.width, area.size.height / nest.size.height) * 0.96
-			let _ = (camera.fit, camera.size) = (max(fit, 0.001), area.size)
+			let _ = (camera.fit, camera.size) = (fitted(circuit.size, area.size), area.size)
 			let now = pose(pinch, pinch == 1 ? nil : pointer)
 			let shift = CGPoint(x: area.size.width / 2 - now.aim.x * now.scale, y: area.size.height / 2 - now.aim.y * now.scale)
 			let world = { (at: CGPoint) in CGPoint(x: (at.x - shift.x) / now.scale, y: (at.y - shift.y) / now.scale) }
-			Atlas(nest: nest, scale: now.scale, shift: shift, over: over, root: base).equatable()
+			let seen = CGRect(origin: world(.zero), size: CGSize(width: area.size.width / now.scale, height: area.size.height / now.scale))
+			let found = { (at: CGPoint) -> (ids: [String], hit: Circuit.Hit) in
+				let point = world(at)
+				let hit = circuit.hit(point, now.scale)
+				if case .node(let n) = hit { return ([circuit.nodes[n].id], hit) }
+				if case .chevron(let n) = hit { return ([circuit.nodes[n].id], hit) }
+				let drawn = circuit.wires(seen, now.scale, circuit.focus(mark, now.scale))
+				if let wire = circuit.wire(point, now.scale, drawn) { return ([circuit.nodes[wire.from].id, circuit.nodes[wire.to].id], hit) }
+				return ([], hit)
+			}
+			Circuit.Face(circuit: circuit, scale: now.scale, shift: shift, focus: lit.isEmpty ? mark : lit, chosen: mark, root: base).equatable()
 				.contentShape(Rectangle())
 				.cursor(.pointingHand)
 				.onContinuousHover { phase in
-					let found = if case .active(let at) = phase { nest.hit(world(at), now.scale)?.id ?? "" } else { "" }
-					if found != over {
-						over = found
+					let ids = if case .active(let at) = phase { found(at).ids } else { [String]() }
+					if ids != lit {
+						lit = ids
+						over = ids.count == 1 ? ids[0] : ""
 					}
 				}
 				.gesture(DragGesture(minimumDistance: 4).onChanged { drag in
@@ -808,25 +755,42 @@ struct Drawing: View {
 					slide(drag.translation.width, drag.translation.height, from)
 				}.onEnded { _ in grip = nil })
 				.onTapGesture(count: 2, coordinateSpace: .local) { at in
-					if let found = nest.hit(world(at), now.scale) { pick(found.id) }
+					let hit = found(at)
+					if case .node = hit.hit { pick(hit.ids[0]) }
 				}
 				.onTapGesture(coordinateSpace: .local) { at in
-					if let found = nest.hit(world(at), now.scale), found.path != "." { layerPick(found) }
+					let hit = found(at)
+					if case .chevron = hit.hit {
+						toggle(hit.ids[0])
+					} else {
+						select(hit.ids)
+					}
 				}
 				.overlay(alignment: .topTrailing) {
-					if nest.size.width * now.scale > area.size.width * 1.2 || nest.size.height * now.scale > area.size.height * 1.2 {
-						let unit = 180 / max(nest.size.width, nest.size.height)
-						Overview(nest: nest).equatable()
-							.frame(width: nest.size.width * unit, height: nest.size.height * unit)
+					if circuit.size.width * now.scale > area.size.width * 1.2 || circuit.size.height * now.scale > area.size.height * 1.2 {
+						let unit = 180 / max(circuit.size.width, circuit.size.height)
+						Circuit.Minimap(circuit: circuit).equatable()
+							.frame(width: circuit.size.width * unit, height: circuit.size.height * unit)
 							.overlay(alignment: .topLeading) {
-								let seen = CGRect(x: -shift.x / now.scale, y: -shift.y / now.scale, width: area.size.width / now.scale, height: area.size.height / now.scale).intersection(CGRect(origin: .zero, size: nest.size))
-								if !seen.isNull {
-									Rectangle().strokeBorder(Ink.accent, lineWidth: 1).frame(width: max(3, seen.width * unit), height: max(3, seen.height * unit)).offset(x: seen.minX * unit, y: seen.minY * unit)
+								let shown = seen.intersection(CGRect(origin: .zero, size: circuit.size))
+								if !shown.isNull {
+									Rectangle().strokeBorder(Ink.accent, lineWidth: 1).frame(width: max(3, shown.width * unit), height: max(3, shown.height * unit)).offset(x: shown.minX * unit, y: shown.minY * unit)
 								}
 							}
 							.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.slab.opacity(0.9)))
 							.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
 							.padding(10).allowsHitTesting(false)
+					}
+				}
+				.overlay(alignment: .topLeading) {
+					if lit.count == 2, let wire = circuit.wires(seen, now.scale, circuit.focus(lit, now.scale)).first(where: { circuit.nodes[$0.from].id == lit[0] && circuit.nodes[$0.to].id == lit[1] }) {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(circuit.nodes[wire.from].label + " → " + circuit.nodes[wire.to].label).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+							Text(wire.said).font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.dim)
+						}
+						.padding(8).frame(maxWidth: 360, alignment: .leading).background(RoundedRectangle(cornerRadius: Ink.group).fill(Ink.slab))
+						.fixedSize(horizontal: false, vertical: true)
+						.offset(x: min(pointer.x + 14, area.size.width - 370), y: pointer.y + 16).allowsHitTesting(false)
 					}
 				}
 				.gesture(MagnifyGesture().onChanged { pinch = $0.magnification }.onEnded { done in
@@ -853,6 +817,11 @@ struct Drawing: View {
 		}
 	}
 
+	func forget() {
+		hand = [:]
+		select([])
+	}
+
 	func load() {
 		let scope = shown
 		let dir = folder
@@ -861,6 +830,8 @@ struct Drawing: View {
 		let builds = !lens.isEmpty
 		let code = scope == "repo" || scope.hasPrefix("box ")
 		let unbuilt = model.unbuilt
+		let by = hand, full = functions
+		turn += 1
 		loading = true
 		DispatchQueue.global().async {
 			let ran = call(Drawing.cli, Drawing.args(scope) + ["--json"] + (code ? ["--all"] : ["--limit", "160"]), dir: dir.isEmpty ? nil : dir)
@@ -880,6 +851,7 @@ struct Drawing: View {
 			let crowded = code && got.count > Nest.most
 			let close = 36 / zoomed
 			let (held, tier, spread) = Drawing.arrange(visible, got, tied, large, crowded, close, SCNVector3(0, 0, 0))
+			let made = large ? Circuit(visible, tied, Drawing.parents(got), hand: by, functions: full) : Circuit()
 			let degree = Drawing.degree(tied)
 			let tally = Dictionary(grouping: got, by: \.look).mapValues(\.count)
 			let far = spread.0.map { hypot($0.at.x, $0.at.z) }.max() ?? 0
@@ -896,6 +868,9 @@ struct Drawing: View {
 				tiered = tier
 				degrees = degree
 				nest = held
+				circuit = made
+				select(mark.allSatisfy { made.at[$0] != nil } ? mark : [])
+				lit = []
 				counted = tally
 				mapped = large
 				heavy = crowded
@@ -953,16 +928,22 @@ struct Drawing: View {
 		}
 		let all = loaded, off = muted, tied = ties
 		let large = mapped, crowded = heavy, far = camera.far > 0 ? camera.far : 36, spot = camera.aim
+		let by = hand, full = functions
+		turn += 1
 		camera.key = crowded ? Nest.key(far, spot) : ""
 		DispatchQueue.global().async {
 			let visible = all.filter { !off.contains($0.look) }
 			let (held, tier, spread) = Drawing.arrange(visible, all, tied, large, crowded, far, spot)
+			let made = large ? Circuit(visible, tied, Drawing.parents(all), hand: by, functions: full) : Circuit()
 			DispatchQueue.main.async {
 				guard off == muted, all.map(\.id) == loaded.map(\.id) else { return }
 				nodes = visible
 				laid = spread
 				tiered = tier
 				nest = held
+				circuit = made
+				lit = []
+				if !mark.allSatisfy({ made.at[$0] != nil }) { select([]) }
 			}
 		}
 	}
@@ -1065,6 +1046,12 @@ struct Drawing: View {
 					Icon(name: "list.bullet.indent", on: model.layers, tip: "Layers: the graph top down, one band per layer, parents joined to what they contain") { model.layers = true }
 				}
 			}
+			if stacked && mapped {
+				Toggles {
+					Icon(name: "doc.text", on: !functions, tip: "File level: every file is one node; its chevron opens it") { level(false) }
+					Icon(name: "function", on: functions, tip: "Function level: every file open to its symbols, linked row to row") { level(true) }
+				}
+			}
 			if stacked {
 				Icon(name: "arrow.up.left.and.arrow.down.right", on: whole && !mapped, tip: "Fit the whole graph in the pane") {
 					whole.toggle()
@@ -1094,6 +1081,8 @@ struct Drawing: View {
 		hasher.combine(nodes.count)
 		hasher.combine(ties.count)
 		hasher.combine(stacked)
+		hasher.combine(mapped)
+		hasher.combine(functions)
 		hasher.combine(title)
 		hasher.combine(model.file)
 		return hasher.finalize()
@@ -1151,7 +1140,14 @@ struct Drawing: View {
 					Text(loading ? "reading the index" : problem).font(.system(size: 12)).foregroundStyle(Ink.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
 						.allowsHitTesting(false)
 				}
-				if let node {
+				if stacked && mapped && !mark.isEmpty {
+					Circuit.Panel(circuit: circuit, mark: mark, sites: sites, reveal: reveal, open: pick, scope: { node in
+						if let aim = Drawing.aim(node) { chosen = aim }
+					}, close: { select([]) })
+						.onHover { reading = $0 }
+						.padding(10)
+				}
+				if let node, !(stacked && mapped && mark.contains(node.id)) {
 					header(node).fixedSize(horizontal: false, vertical: true).offset(x: stacked ? pointer.x + 16 : page ? -10 : 10, y: stacked ? pointer.y + 18 : 10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: page && !stacked ? .topTrailing : .topLeading).allowsHitTesting(!stacked)
 				}
 				VStack(alignment: .leading, spacing: 0) {
@@ -1167,9 +1163,12 @@ struct Drawing: View {
 							.opacity(muted.contains(kind) ? 0.4 : 1).contentShape(Rectangle())
 							.cursor(page ? .pointingHand : .arrow).onTapGesture { if page { mute(kind) } }
 						}
+						if stacked && mapped {
+							Circuit.Legend()
+						}
 						if !page {
 							Spacer(minLength: 8)
-							Text(stacked ? "scroll pans · pinch zooms · click zooms in · double click opens" : "drag orbits · pinch zooms · click opens").lineLimit(1).foregroundStyle(Ink.dim)
+							Text(stacked && mapped ? "scroll pans · pinch zooms · click selects · double click opens" : stacked ? "scroll pans · pinch zooms · click zooms in · double click opens" : "drag orbits · pinch zooms · click opens").lineLimit(1).foregroundStyle(Ink.dim)
 						}
 					}
 					.font(.system(size: 11)).foregroundStyle(Ink.fg)
@@ -1195,7 +1194,7 @@ struct Drawing: View {
 			load()
 			listPlans()
 			wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-				guard inside, lens.isEmpty ? model.layers : shape == "layers" else { return event }
+				guard inside, !reading, lens.isEmpty ? model.layers : shape == "layers" else { return event }
 				guard !event.modifierFlags.intersection([.command, .control]).isEmpty else {
 					guard mapped else { return event }
 					let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
@@ -1212,8 +1211,12 @@ struct Drawing: View {
 		}
 		.onChange(of: scope) { chosen = "" }
 		.onChange(of: lens) { shape = lens }
-		.onChange(of: shown) { load() }
+		.onChange(of: shown) {
+			forget()
+			load()
+		}
 		.onChange(of: within) {
+			forget()
 			load()
 			listPlans()
 		}
@@ -1224,10 +1227,12 @@ struct Drawing: View {
 			home = ("zoom\(zoomed)", camera.aim, min(90, max(1.5, camera.far / ratio)))
 		}
 		.onChange(of: model.repo) {
+			if within.isEmpty { forget() }
 			load()
 			listPlans()
 		}
 		.onChange(of: model.atlas) {
+			if within.isEmpty { forget() }
 			load()
 			listPlans()
 		}

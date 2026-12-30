@@ -649,3 +649,24 @@ func graphGit(_ dir: String, _ args: [String]) -> (code: Int32, out: String) {
 	#expect(narrow.nodes.filter { $0.kind == "file" }.map(\.path) == ["launch/other.go", "launch/run.go", "launch/spare.go"])
 	#expect(narrow.has("dir:launch") && !narrow.has("dir:core"))
 }
+
+@Test func graphAllCarriesFileImportsAndEveryUseSite() throws {
+	var sources = graphSources
+	sources["site/again.ts"] = "import { widget } from './part'\n\nexport function again() {\n\treturn widget\n}\n"
+	let (root, store, project) = try graphIndexed(sources)
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	let whole = Graph.repo(store, project, root, 200, all: true)
+	#expect(graphWeight(whole, "file:launch/run.go", "dir:core/store", "imports") == 1)
+	#expect(graphWeight(whole, "file:site/again.ts", "file:site/part.ts", "imports") == 1)
+	let widget = try #require(graphSymbol(whole, "widget"))
+	#expect(graphWeight(whole, "file:site/again.ts", widget.id, "uses") == 1)
+
+	let sites = Graph.sites(store, project, try #require(Int(widget.id.dropFirst("symbol:".count))))
+	#expect(sites.map { "\($0["path"] as? String ?? ""):\($0["line"] as? Int ?? 0) \($0["label"] as? String ?? "")" } == ["site/again.ts:1 ", "site/again.ts:4 again", "site/page.ts:1 ", "site/page.ts:2 shown"])
+	#expect(sites[1]["symbol"] as? String == graphSymbol(whole, "again")?.id)
+	#expect(sites[0]["symbol"] as? String == "")
+
+	#expect(Graph.uses(store, project, "widget", [:], true) == 0)
+	#expect(Graph.uses(store, project, widget.id, ["limit": "1"], false) == 0)
+	#expect(Graph.uses(store, project, "NoSuchThing", [:], true) == 1)
+}

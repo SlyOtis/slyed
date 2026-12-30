@@ -3,7 +3,7 @@ import Kit
 import Store
 
 enum Graph {
-	static let usage = "usage: slyed graph find <terms|/regexp/> [--file path] [--symbol name] [--task id] [--top n] [--store repo|global|--all]|box <file|dir|symbol> [--all] [--file path] [--form form,form]|repo [--all] [--file path] [--form form,form]|work [--top n]|project|external|all|plan new <title> [--task id]|plan node <plan> <name> [--kind k] [--note text] [--file path|--symbol name|--dependency name|--task id] [--state planned|built]|plan edge <plan> <from name> <to name> [--rel label]|plan drop <plan>|plan list|plan <id>|path <a> <b> [--depth n]|explain <node>|affected <node> [--depth n] [--limit n]; a node is a file path, a symbol name, task:<id>, a commit sha prefix or kind:id; every graph command takes [--json|--d2|--mermaid] [--out path] [--render] [--limit n] [--depth n]; --render needs --d2 and --out and runs d2; json in a pipe"
+	static let usage = "usage: slyed graph find <terms|/regexp/> [--file path] [--symbol name] [--task id] [--top n] [--store repo|global|--all]|box <file|dir|symbol> [--all] [--file path] [--form form,form]|repo [--all] [--file path] [--form form,form]|work [--top n]|project|external|all|plan new <title> [--task id]|plan node <plan> <name> [--kind k] [--note text] [--file path|--symbol name|--dependency name|--task id] [--state planned|built]|plan edge <plan> <from name> <to name> [--rel label]|plan drop <plan>|plan list|plan <id>|path <a> <b> [--depth n]|uses <symbol> [--limit n]|explain <node>|affected <node> [--depth n] [--limit n]; a node is a file path, a symbol name, task:<id>, a commit sha prefix or kind:id; every graph command takes [--json|--d2|--mermaid] [--out path] [--render] [--limit n] [--depth n]; --render needs --d2 and --out and runs d2; json in a pipe"
 	static let clouds = ["dependency", "external"]
 	static let cylinders = ["store", "database", "table"]
 	static let order = ["project", "plan", "dir", "file", "symbol", "dependency", "external", "task", "record"]
@@ -297,6 +297,10 @@ enum Graph {
 			let from = "symbol:\(row.int(0))", to = "symbol:\(row.int(1))"
 			if model.has(from), model.has(to) { model.use(from, to, row.int(2)) }
 		}
+		for row in store.rows("SELECT f.path, r.symbol_id, count(*) FROM refs r JOIN files f ON f.id = r.file_id JOIN symbols t ON t.id = r.symbol_id WHERE f.project_id = ? AND r.caller_id IS NULL AND t.file_id != r.file_id GROUP BY f.path, r.symbol_id ORDER BY f.path, r.symbol_id", [project]) {
+			let from = "file:" + row.text(0), to = "symbol:\(row.int(1))"
+			if model.has(from), model.has(to) { model.use(from, to, row.int(2)) }
+		}
 	}
 
 	static func every(_ store: Store, _ project: Int, _ model: inout Model, _ dir: String) {
@@ -311,7 +315,42 @@ enum Graph {
 			let from = "file:" + row.text(0), to = "file:" + row.text(1)
 			if model.has(from), model.has(to) { tie(&model, from, to, row.int(2), row.int(3)) }
 		}
+		for row in store.rows("SELECT f.path, i.to_dir, count(*) FROM imports i JOIN files f ON f.id = i.file_id WHERE f.project_id = ? AND i.to_dir IS NOT NULL AND i.to_file_id IS NULL AND i.to_dir != f.dir GROUP BY f.path, i.to_dir ORDER BY f.path, i.to_dir", [project]) {
+			let from = "file:" + row.text(0), to = "dir:" + row.text(1)
+			if model.has(from), model.has(to) { model.edge(from, to, "imports", row.int(2)) }
+		}
 		wire(store, project, &model)
+	}
+
+	static func sites(_ store: Store, _ project: Int, _ symbol: Int) -> [Json] {
+		store.rows("SELECT f.path, r.line, r.caller_id, coalesce(c.container || '.', '') || c.name FROM refs r JOIN files f ON f.id = r.file_id LEFT JOIN symbols c ON c.id = r.caller_id WHERE f.project_id = ? AND r.symbol_id = ? ORDER BY f.path, r.line", [project, symbol]).map { row in
+			["path": row.text(0), "line": row.int(1), "symbol": row.has(2) ? "symbol:\(row.int(2))" : "", "label": row.has(2) ? row.text(3) : ""] as Json
+		}
+	}
+
+	static func uses(_ store: Store, _ project: Int, _ given: String, _ named: [String: String], _ json: Bool) -> Int32 {
+		let parts = given.replacingOccurrences(of: "::", with: ".").components(separatedBy: ".")
+		let id = given.hasPrefix("symbol:") ? Int(given.dropFirst("symbol:".count)) : nil
+		let container = parts.count > 1 ? parts[parts.count - 2] : nil
+		let pick = "SELECT \(columns()) FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.kind IN (\(Index.named))"
+		let defs = id.map { store.rows(pick + " AND s.id = ?", [project, $0]) } ?? store.rows(pick + " AND s.name = ? AND (CAST(? AS text) IS NULL OR s.container = ? OR f.path LIKE '%' || ? || '%') ORDER BY f.path, s.line", [project, parts.last ?? given, container, container, container])
+		guard let def = defs.first else { return Base.fail("graph: \(given) is no symbol in the index") }
+		func label(_ row: Row) -> String {
+			(row.has(2) ? row.text(2) + "." : "") + row.text(1)
+		}
+		guard defs.count == 1 else { return Base.fail("graph: \(given) names \(defs.count) symbols, give one of\n" + defs.map { "  symbol:\($0.int(0))  " + label($0) + "  " + $0.text(5) + ":\($0.int(4))" }.joined(separator: "\n"), 2) }
+		let found = sites(store, project, def.int(0))
+		let shown = Int(named["limit"] ?? "").map { Array(found.prefix($0)) } ?? found
+		if json {
+			Base.say(Base.text(["symbol": "symbol:\(def.int(0))", "label": label(def), "path": def.text(5), "line": def.int(4), "count": found.count, "sites": shown] as Json))
+			return 0
+		}
+		Base.say(label(def) + "  " + def.text(5) + ":\(def.int(4))  used in \(found.count) place\(found.count == 1 ? "" : "s")")
+		for site in shown {
+			let from = site["label"] as? String ?? ""
+			Base.say("  \(site["path"] as? String ?? ""):\(site["line"] as? Int ?? 0)" + (from.isEmpty ? "" : "  in " + from))
+		}
+		return 0
 	}
 
 	static func locate(_ store: Store, _ project: Int, _ kind: String, _ target: String) -> (path: String, line: Int?) {
@@ -1184,7 +1223,7 @@ enum Graph {
 		let flags: Set<String> = ["--json", "--d2", "--mermaid", "--render"]
 		let given = Set(args.filter { flags.contains($0) })
 		let (named, words) = Base.options(args.filter { !flags.contains($0) })
-		guard let command = words.first, (["find", "box", "repo", "work", "external", "all", "plan", "project"] + GraphQuery.commands).contains(command) else { return Base.fail(usage, 2) }
+		guard let command = words.first, (["find", "box", "repo", "work", "external", "all", "plan", "project", "uses"] + GraphQuery.commands).contains(command) else { return Base.fail(usage, 2) }
 		guard !(given.contains("--d2") && given.contains("--mermaid")) else { return Base.fail(usage, 2) }
 		if let limit = named["limit"], (Int(limit) ?? 0) < 1 { return Base.fail(usage, 2) }
 		if let depth = named["depth"], (Int(depth) ?? 0) < 1 { return Base.fail(usage, 2) }
@@ -1233,6 +1272,9 @@ enum Graph {
 			return emit(whole(store, project, root, Int(named["limit"] ?? "") ?? 200), named, given)
 		case "external":
 			return emit(external(store, project, root), named, given)
+		case "uses":
+			guard let target = rest.first, rest.count == 1, !given.contains("--d2"), !given.contains("--mermaid"), named["out"] == nil else { return Base.fail(usage, 2) }
+			return uses(store, project, target, named, given.contains("--json") || isatty(1) == 0)
 		default:
 			return plan(store, project, root, rest, named, given)
 		}
