@@ -2782,8 +2782,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	func pinDesign() {
 		let studio = model.studio
 		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard studio.opened > 0, let region = studio.region, region.width > 0.005, region.height > 0.005 else {
-			model.status = "select or highlight the spot first"
+		let image = studio.focus
+		let whole = studio.opened == 0 || studio.region == nil
+		guard image > 0, let region = whole ? CGRect(x: 0, y: 0, width: 1, height: 1) : studio.region, region.width > 0.005, region.height > 0.005 else {
+			model.status = "pick an image or a screen first, or select the spot on an opened one"
 			return
 		}
 		guard !text.isEmpty else {
@@ -2792,7 +2794,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		}
 		model.pulse.draft = ""
 		studio.region = nil
-		design(["comment", String(studio.opened), "--tool", studio.tool, "--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
+		design(["comment", String(image), "--tool", whole ? "box" : studio.tool, "--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
 	}
 
 	func roundDesign() {

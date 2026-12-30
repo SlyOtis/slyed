@@ -69,7 +69,13 @@ final class Studio: ObservableObject {
 		picked = []
 		linking = 0
 		opened = 0
-		if ["grid", "flow"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
+		if !["grid", "flow", "findings"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
+	}
+
+	var focus: Int {
+		if opened > 0 { return opened }
+		if part == "canvas" { return sketches.first { $0.id == listed }?.image ?? 0 }
+		return ["grid", "flow"].contains(part) && at >= 0 && at < shown.count ? shown[at].id : 0
 	}
 
 	var pins: [Pin] {

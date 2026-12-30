@@ -190,7 +190,7 @@ struct DesignSection: View {
 				ForEach(studio.boards) { board in
 					HStack(spacing: 3) {
 						Image(systemName: board.kind == "screens" ? "rectangle.connected.to.line.below" : "photo.on.rectangle").font(.system(size: 9)).foregroundStyle(Ink.dim)
-						chip(board.name, board.id == studio.board) { studio.pick(board) }
+						chip(board.name, board.id == studio.board && ["grid", "flow", "findings"].contains(studio.part)) { studio.pick(board) }
 					}
 					.tip((board.kind == "screens" ? "Wireframe" : "Mood board") + " panel, \(board.images) images")
 					.contextMenu {
@@ -205,6 +205,11 @@ struct DesignSection: View {
 					Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.dim)
 				}
 				.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand).tip("A new panel, named by the field")
+				Divider().frame(height: 12)
+				chip("Code", studio.part == "canvas") { studio.part = "canvas"; studio.at = -1; studio.opened = 0 }.tip("The screens and components of this project as a graph, with the mood board images beside it")
+				chip("Concepts", studio.part == "concepts") { studio.part = "concepts"; studio.opened = 0; studio.at = studio.concepts.isEmpty ? -1 : 0 }.tip("The concepts side by side, two to four compared")
+				chip("Spec", studio.part == "spec") { studio.part = "spec"; studio.opened = 0 }.tip("The spec built from the chosen concept, live")
+				Divider().frame(height: 12)
 				TextField("Filter", text: $studio.filter).onSubmit {
 					if let first = studio.shown.first { step(first.id) }
 				}
@@ -396,9 +401,7 @@ struct DesignSection: View {
 		GeometryReader { box in
 		ZStack(alignment: .bottomTrailing) {
 			VStack(alignment: .leading, spacing: 6) {
-			if ["grid", "flow"].contains(studio.part) || (studio.part == "findings" && studio.opened == 0) {
-				boards
-			}
+			boards
 			Group {
 				switch studio.part {
 				case "findings": findings
@@ -434,7 +437,9 @@ struct DesignSection: View {
 					Verdict(accept: false, on: false, tip: "Send the text to the Claude Code session of this project, with the board and what is in focus", symbol: "paperplane") { model.askDesign() }
 						.padding(.trailing, 6)
 					if studio.opened > 0, ["grid", "flow"].contains(studio.part) {
-						Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection as a task", symbol: "pin") { studio.pin() }
+						Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection, or on the whole screen, as a task", symbol: "pin") { studio.pin() }
+					} else if studio.focus > 0, ["flow", "canvas"].contains(studio.part) {
+						Verdict(accept: true, on: false, tip: "Save the comment in the field on this screen as a task", symbol: "pin") { studio.pin() }
 					} else if studio.part == "spec" {
 						Verdict(accept: true, on: false, tip: "Keep the spec; agents read it with slyed design get") { studio.keep() }
 					} else if let pin {
@@ -451,6 +456,8 @@ struct DesignSection: View {
 						Verdict(accept: true, on: concept.chosen, tip: "Choose \(concept.name), the spec is built from it, ⌘↩") { model.judgeDesign("accepted") }
 					} else if let shot {
 						let held = studio.current?.takes[shot.id] != nil
+						Verdict(accept: false, on: false, tip: "Save the comment in the field on image \(studio.at + 1) as a task", symbol: "pin") { studio.pin() }
+							.padding(.trailing, 6)
 						Verdict(accept: false, on: false, tip: "Leave image \(studio.at + 1) out of the concept, with the note, ⌥↩") { model.judgeDesign("rejected") }
 							.padding(.trailing, 6)
 						Verdict(accept: true, on: held, tip: "Pick image \(studio.at + 1) into " + (studio.current?.name ?? "a new concept") + ", with the note, ⌘↩") { model.judgeDesign("accepted") }

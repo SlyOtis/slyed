@@ -9,9 +9,7 @@ struct Flow: View {
 	@State private var pulled = CGSize.zero
 
 	var nodes: [Shot] {
-		if studio.mood?.kind == "screens" { return studio.shown }
-		let joined = Set(studio.joins.flatMap { [$0.from, $0.to] })
-		return studio.shown.filter { !$0.page.isEmpty || joined.contains($0.id) }
+		studio.shown
 	}
 
 	func frames(_ shots: [Shot], _ wide: Double) -> [Int: CGRect] {
@@ -31,6 +29,11 @@ struct Flow: View {
 				}
 			}
 		}
+		let joined = Set(joins.flatMap { [$0.from, $0.to] })
+		let loose = shots.filter { !joined.contains($0.id) }
+		let across = max(1, Int(Double(loose.count).squareRoot().rounded(.up)) + 1)
+		let first = (shots.filter { joined.contains($0.id) }.map { depth[$0.id, default: 0] }.max() ?? -1) + 1
+		for (n, shot) in loose.enumerated() { depth[shot.id] = first + n % across }
 		var bottom: [Int: Double] = [:]
 		var out: [Int: CGRect] = [:]
 		for shot in shots {
