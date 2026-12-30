@@ -2540,7 +2540,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					studio.placed = [:]
 					studio.leaves = [:]
 					studio.root = drawn.root
-					studio.filter = ""
 					studio.opened = 0
 					studio.lit = []
 					studio.query = ""
@@ -2604,10 +2603,13 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func pageDesign() {
-		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let text = model.asked("Add a url or .html file as a page", "", "The url or the path of an .html file. Left empty, OK opens the file picker.", 360) else { return }
 		if text.hasPrefix("http://") || text.hasPrefix("https://") || text.hasPrefix("file://") || text.hasSuffix(".html") {
-			model.pulse.draft = ""
 			addPages([text])
+			return
+		}
+		guard text.isEmpty else {
+			model.status = "not a url or an .html file: " + text
 			return
 		}
 		let panel = NSOpenPanel()
@@ -2691,12 +2693,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func urlDesign() {
-		let text = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let text = model.asked("Add the url of an image to the board", "", "An http or https url.", 360), !text.isEmpty else { return }
 		guard text.hasPrefix("http://") || text.hasPrefix("https://") else {
-			model.status = "write the url of the image in the field first"
+			model.status = "not the url of an image: " + text
 			return
 		}
-		model.pulse.draft = ""
 		addDesign([text])
 	}
 
@@ -2755,12 +2756,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func makeConcept() {
-		let name = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !name.isEmpty else {
-			model.status = "write the name of the concept in the field first"
-			return
-		}
-		model.pulse.draft = ""
+		guard let name = model.asked("Name of the new concept"), !name.isEmpty else { return }
 		let studio = model.studio
 		design(["concept", name] + (studio.picked.isEmpty ? [] : ["--add", studio.picked.map(String.init).joined(separator: ",")])) { done in
 			guard done else { return }
@@ -6120,17 +6116,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.pin = { [unowned self] in self.pinDesign() }
 		model.studio.page = { [unowned self] in self.pageDesign() }
 		model.studio.join = { [unowned self] in self.joinDesign($0, $1, $2) }
-		model.studio.move = { [unowned self] in self.design(["move", String($0), "--x", String(format: "%.4f", $1.x), "--y", String(format: "%.4f", $1.y)]) }
+		model.studio.move = { [unowned self] id, spot in self.design(["move", String(id)] + (spot.map { ["--x", String(format: "%.4f", $0.x), "--y", String(format: "%.4f", $0.y)] } ?? ["auto"])) }
 		model.studio.relabel = { [unowned self] in self.design(["link", String($0), String($1), "--label", $2.trimmingCharacters(in: .whitespacesAndNewlines)]) { _ in self.loadDesign() } }
 		model.studio.rename = { [unowned self] in self.design(["name", String($0), $1]) { _ in self.loadDesign() } }
 		model.studio.edit = { [unowned self] in self.design($0) { _ in self.loadDesign() } }
 		model.studio.panel = { [unowned self] name, kind in
-			let given = name.isEmpty ? self.model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines) : name
-			guard !given.isEmpty else {
-				self.model.status = "write the name of the panel in the field first"
-				return
-			}
-			if name.isEmpty { self.model.pulse.draft = "" }
+			guard let given = name.isEmpty ? self.model.asked(kind == "mood" ? "Name of the new mood board" : "Name of the new wireframe") : name, !given.isEmpty else { return }
 			self.design(["board", given, "--kind", kind]) { _ in self.loadDesign() }
 		}
 		model.studio.round = { [unowned self] in self.roundDesign() }

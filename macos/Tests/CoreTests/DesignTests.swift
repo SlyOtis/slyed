@@ -455,6 +455,11 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		let dumped = x.slybar(["design", "--json"])
 		#expect(dumped.out.contains("\"name\":\"Sign in\"") && dumped.out.contains("\"name\":\"Door\"") && dumped.out.contains("\"groups\":["), "\(dumped)")
 		#expect(x.slybar(["design", "find", "door"]).out.contains("\"name\":\"Door\""))
+		#expect(x.slybar(["design", "move", "2", "--x", "7", "--y", "3"]).out.contains("design: image 2 at 7 3"))
+		#expect(x.slybar(["design", "--json"]).out.contains("\"x\":7"))
+		#expect(x.slybar(["design", "move", "2", "auto"]).out.contains("design: image 2 follows the layout"))
+		#expect(!x.slybar(["design", "--json"]).out.contains("\"x\":7"))
+		#expect(x.slybar(["design", "move", "2"]).code == 2)
 		#expect(x.slybar(["design", "flow", "nonsense"]).code == 2)
 	}
 

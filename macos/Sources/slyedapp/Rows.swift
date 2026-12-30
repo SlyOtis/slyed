@@ -26,6 +26,26 @@ struct Rows: Layout {
 				left -= given
 			}
 		}
+		var settled: Set<Int> = []
+		var spare: CGFloat = 0
+		for at in subviews.indices {
+			let real = subviews[at].sizeThatFits(ProposedViewSize(width: width, height: heights[at])).height
+			if real < heights[at] - 0.5 {
+				spare += heights[at] - real
+				heights[at] = real
+				settled.insert(at)
+			}
+		}
+		for priority in Set(subviews.map(\.priority)).sorted(by: >) where spare > 0.5 {
+			var open = subviews.indices.filter { !settled.contains($0) && subviews[$0].priority == priority && most[$0] > heights[$0] }.sorted { most[$0] - heights[$0] < most[$1] - heights[$1] }
+			while !open.isEmpty, spare > 0.5 {
+				let share = spare / CGFloat(open.count)
+				let at = open.removeFirst()
+				let given = min(share, most[at] - heights[at])
+				heights[at] += given
+				spare -= given
+			}
+		}
 		var y = bounds.minY
 		for (view, height) in zip(subviews, heights) {
 			view.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: height))

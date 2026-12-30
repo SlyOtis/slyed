@@ -231,7 +231,7 @@ struct DesignSection: View {
 		ScrollView(.horizontal) {
 			HStack(alignment: .top, spacing: 8) {
 				if studio.concepts.isEmpty {
-					Text("No concept yet. Write a name in the field and press + to make one; accept an image on the grid to put it in the concept in focus.").font(.system(size: 12)).foregroundStyle(Ink.dim)
+					Text("No concept yet. Make one from Add in the top bar; accept an image on the grid to put it in the concept in focus.").font(.system(size: 12)).foregroundStyle(Ink.dim)
 				}
 				ForEach(studio.compared) { one in
 					let at = studio.concepts.firstIndex { $0.id == one.id } ?? 0
@@ -383,7 +383,7 @@ struct DesignSection: View {
 				Enlarger(sight: sight, model: model, step: { sight.zoom = $0 == 0 ? 1 : min(4, max(0.25, sight.zoom * (1 + $0 * 4))) }, noun: "canvas")
 			}
 			VStack(spacing: 4) {
-				Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject; or a url to add, or a name for a new concept" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen, an image url to add, or a name for a new concept" : studio.part == "flow" ? (studio.focus > 0 ? "A comment to save as a task, or a link label" : "Click a screen to comment on it") : "A name for a new concept, or a url to add", deep: 0)
+				Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen" : studio.part == "flow" ? (studio.focus > 0 ? "A comment to save as a task, or a link label" : "Click a screen to comment on it") : "A message for the Claude Code session of this project", deep: 0)
 				HStack(spacing: 2) {
 					if !["spec", "canvas", "flow"].contains(studio.part) {
 						Icon(name: "chevron.up", tip: "Previous, ⌥↑") { model.stepDesign(false) }

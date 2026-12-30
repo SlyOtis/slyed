@@ -18,6 +18,7 @@ struct Legend: View {
 	@State private var renaming = ""
 	@State private var title = ""
 	@FocusState private var typing: Bool
+	@FocusState private var searching: Bool
 
 	func head(_ text: String) -> some View {
 		Text(text.uppercased()).font(.system(size: 10, weight: .medium)).tracking(0.6).foregroundStyle(Ink.dim).padding(.top, 4)
@@ -51,6 +52,11 @@ struct Legend: View {
 			}
 			.onExitCommand { renaming = "" }
 			.onAppear { typing = true }
+	}
+
+	func search() {
+		searching = true
+		studio.hunting = false
 	}
 
 	func rename(_ key: String, _ name: String) {
@@ -152,7 +158,7 @@ struct Legend: View {
 				ForEach(chart.groups, id: \.number) { groupRow($0) }
 			}
 		} else {
-			let found = Design.find(studio.query, chart)
+			let found = studio.found(chart)
 			if found.flows.isEmpty, found.screens.isEmpty, found.actions.isEmpty, found.groups.isEmpty {
 				Text("No screen, action, flow or group matches.").font(.system(size: 11)).foregroundStyle(Ink.dim).padding(.top, 4)
 			}
@@ -192,7 +198,13 @@ struct Legend: View {
 			HStack(spacing: 4) {
 				TextField("Find words or /regexp/", text: $studio.query)
 					.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 12))
-					.tip("Screen names, action names, flow names and group names, words or /regexp/")
+					.focused($searching)
+					.onSubmit {
+						if let first = studio.found(chart).screens.first { studio.step(first) }
+					}
+					.onAppear { if studio.hunting { search() } }
+					.onChange(of: studio.hunting) { _, on in if on { search() } }
+					.tip("Screen names, the screens in code, action, flow and group names, words or /regexp/; return opens the first screen")
 				if !studio.query.isEmpty {
 					Icon(name: "xmark", size: 9, tip: "Clear the search") { studio.query = "" }
 				}

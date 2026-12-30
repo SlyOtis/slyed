@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum Design {
-	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
+	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|move <image> auto|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
 	static let takes = ["palette", "type", "layout", "motion", "components"]
 	static let statuses = ["resolved", "present", "partial", "unverified"]
 	static let screens = "screens"
@@ -1193,10 +1193,13 @@ public enum Design {
 			Base.say("design: board \(now?.text(0) ?? words[0]) is a " + (panels.first { $0.value == now?.text(1) }?.key ?? "") + " panel")
 			return 0
 		case "move":
-			guard let id = words.first.flatMap({ Int($0) }), let x = Double(named["x"] ?? ""), let y = Double(named["y"] ?? "") else { return Base.fail(usage, 2) }
+			let auto = words.count == 2 && words[1] == "auto"
+			let x = auto ? nil : Double(named["x"] ?? "")
+			let y = auto ? nil : Double(named["y"] ?? "")
+			guard let id = words.first.flatMap({ Int($0) }), auto || x != nil && y != nil else { return Base.fail(usage, 2) }
 			guard !store.rows("SELECT 1 FROM design_images WHERE id = ? AND board_id IN (SELECT id FROM design_boards WHERE project_id = ?)", [id, Tasks.project]).isEmpty else { return Base.fail("design: no image \(id) in this project") }
 			store.exec("UPDATE design_images SET x = ?, y = ? WHERE id = ?", [x, y, id])
-			Base.say("design: image \(id) at \(number(x)) \(number(y))")
+			Base.say("design: image \(id) " + (auto ? "follows the layout" : "at \(number(x ?? 0)) \(number(y ?? 0))"))
 			Base.notify("design", Tasks.main)
 			return 0
 		case "name":

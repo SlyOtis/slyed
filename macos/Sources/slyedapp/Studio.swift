@@ -30,12 +30,12 @@ final class Studio: ObservableObject {
 	@Published var tool = "box"
 	@Published var live = false
 	@Published var tied: [Int: Tie] = [:]
-	@Published var filter = ""
 	@Published var flows: [Int: [Design.Flow]] = [:]
 	@Published var groups: [Int: [Design.Group]] = [:]
 	@Published var lit: Set<Int> = []
 	@Published var query = ""
 	@Published var folded = false
+	@Published var hunting = false
 	var edit: ([String]) -> Void = { _ in }
 	let lens = Lens()
 	var leaves: [Int: Leaf] = [:]
@@ -43,7 +43,7 @@ final class Studio: ObservableObject {
 	var join: (Int, Int, Bool) -> Void = { _, _, _ in }
 	var relabel: (Int, Int, String) -> Void = { _, _, _ in }
 	var rename: (Int, String) -> Void = { _, _ in }
-	var move: (Int, CGPoint) -> Void = { _, _ in }
+	var move: (Int, CGPoint?) -> Void = { _, _ in }
 	var panel: (String, String) -> Void = { _, _ in }
 	var root = ""
 	var dir = ""
@@ -62,8 +62,7 @@ final class Studio: ObservableObject {
 	var capture: (Sketch) -> Void = { _ in }
 
 	var shown: [Shot] {
-		let words = filter.lowercased().split(separator: " ")
-		return shots.filter { shot in shot.board == board && words.allSatisfy { shot.name.lowercased().contains($0) || (tied[shot.id]?.name.lowercased().contains($0) ?? false) } }
+		shots.filter { $0.board == board }
 	}
 
 	var routes: [Design.Flow] {
@@ -101,6 +100,20 @@ final class Studio: ObservableObject {
 		at = -1
 	}
 
+	func found(_ chart: Design.Chart) -> Design.Found {
+		var out = Design.find(query, chart)
+		guard let matches = Design.matcher(query) else { return out }
+		out.screens += chart.names.keys.sorted().filter { !out.screens.contains($0) && tied[$0].map { matches($0.name) } == true }
+		return out
+	}
+
+	func hunt() {
+		if part != "flow" || mood?.kind != "screens" { wireframe() }
+		opened = 0
+		folded = false
+		hunting = true
+	}
+
 	func change(_ args: [String]) {
 		guard let mood else { return }
 		edit(args + ["--board", mood.name])
@@ -115,7 +128,7 @@ final class Studio: ObservableObject {
 		lit = lit.filter { $0 == 0 || $0 <= routes.count }
 	}
 
-	func place(_ id: Int, _ spot: CGPoint) {
+	func place(_ id: Int, _ spot: CGPoint?) {
 		guard let at = shots.firstIndex(where: { $0.id == id }) else { return }
 		shots[at].place = spot
 		move(id, spot)

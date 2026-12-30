@@ -168,17 +168,22 @@ final class Model: ObservableObject {
 	var changed: () -> Void = {}
 
 	func prompt(_ title: String, _ value: String) -> String? {
+		guard let name = asked(title, value), !name.isEmpty, !name.contains("/") else { return nil }
+		return name
+	}
+
+	func asked(_ title: String, _ value: String = "", _ info: String = "", _ wide: CGFloat = 260) -> String? {
 		let alert = NSAlert()
 		alert.messageText = title
+		alert.informativeText = info
 		alert.addButton(withTitle: "OK")
 		alert.addButton(withTitle: "Cancel")
-		let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+		let field = NSTextField(frame: NSRect(x: 0, y: 0, width: wide, height: 24))
 		field.stringValue = value
 		alert.accessoryView = field
 		alert.window.initialFirstResponder = field
 		guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-		let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-		return name.isEmpty || name.contains("/") ? nil : name
+		return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
 
 	func enter(_ path: String) {
@@ -511,6 +516,10 @@ final class Model: ObservableObject {
 	}
 
 	func seek() {
+		if screen == "design", !boardOpen, !kitOpen, !memoryOpen {
+			studio.hunt()
+			return
+		}
 		scope = boardOpen ? "board" : memoryOpen ? "memory" : screen
 		palette = "search"
 		query = scope == "board" ? needle : scope == "memory" ? recall.query : scope == "scout" ? lookout.query : scope == "settings" ? looking : grove.query

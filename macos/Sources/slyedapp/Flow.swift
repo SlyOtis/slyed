@@ -8,7 +8,7 @@ struct Flow: View {
 	@ObservedObject var studio: Studio
 	@ObservedObject var lens: Lens
 	var dock: CGFloat = 0
-	@State private var held = 0
+	@State private var held: [Int] = []
 	@State private var pulled = CGSize.zero
 	@State private var from: CGSize?
 	@State private var over = 0
@@ -28,11 +28,29 @@ struct Flow: View {
 		let lit: [Design.Flow]
 		let tints: [Join: Int]
 		let sheet: Atlas.Sheet
+		let rest: [Int: CGRect]
 		let world: [Int: CGRect]
 	}
 
+	struct Tile {
+		let group: Design.Group?
+		let family: [Int]
+		let frame: CGRect
+		let head: CGRect
+	}
+
+	typealias Said = (name: Bool, tie: Bool)
+
 	var key: String {
-		"\(studio.root)#\(studio.board)#\(studio.filter)#\(studio.shown.isEmpty)#\(studio.lit.sorted())"
+		"\(studio.root)#\(studio.board)#\(studio.shown.isEmpty)#\(studio.lit.sorted())"
+	}
+
+	var crown: CGFloat {
+		max(13, min(20, Atlas.crown * lens.unit))
+	}
+
+	var pad: CGFloat {
+		max(3, min(12, 0.06 * lens.unit))
 	}
 
 	var side: CGFloat {
@@ -63,18 +81,37 @@ struct Flow: View {
 			}
 		}
 		let sheet = Atlas.lay(shots, joins, studio.clusters)
-		return Drawn(shots: shots, joins: joins, lit: lit, tints: tints, sheet: sheet, world: world(shots, sheet))
+		let rest = settled(shots, sheet)
+		var world = rest
+		for id in held { world[id] = rest[id]?.offsetBy(dx: pulled.width, dy: pulled.height) }
+		return Drawn(shots: shots, joins: joins, lit: lit, tints: tints, sheet: sheet, rest: rest, world: world)
 	}
 
-	func world(_ shots: [Shot], _ sheet: Atlas.Sheet) -> [Int: CGRect] {
+	func settled(_ shots: [Shot], _ sheet: Atlas.Sheet) -> [Int: CGRect] {
+		let named = Dictionary(shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		var out: [Int: CGRect] = [:]
-		for shot in shots {
-			guard var spot = sheet.spots[shot.id] else { continue }
-			if let place = shot.place { spot.origin = place }
-			if shot.id == held { spot = spot.offsetBy(dx: pulled.width, dy: pulled.height) }
-			out[shot.id] = spot
+		for family in sheet.families {
+			var shift = CGSize.zero
+			if let host = family.first, let place = named[host]?.place, let spot = sheet.spots[host] {
+				shift = CGSize(width: place.x - spot.minX, height: place.y - spot.minY)
+			}
+			for id in family {
+				guard let shot = named[id], var spot = sheet.spots[id] else { continue }
+				if let place = shot.place { spot.origin = place } else { spot = spot.offsetBy(dx: shift.width, dy: shift.height) }
+				out[id] = spot
+			}
 		}
 		return out
+	}
+
+	func strayed(_ sheet: Atlas.Sheet, _ world: [Int: CGRect]) -> Set<Int> {
+		Set(sheet.families.flatMap { family -> [Int] in
+			guard let host = family.first, let base = world[host], let home = sheet.spots[host] else { return [] }
+			return family.dropFirst().filter { id in
+				guard let spot = world[id], let laid = sheet.spots[id] else { return false }
+				return abs((spot.minX - base.minX) - (laid.minX - home.minX)) + abs((spot.minY - base.minY) - (laid.minY - home.minY)) > 0.01
+			}
+		})
 	}
 
 	func fit(_ spots: [Int: CGRect]) {
@@ -89,7 +126,6 @@ struct Flow: View {
 	}
 
 	func reveal(_ ids: [Int], _ picked: Int) {
-		if !ids.allSatisfy({ id in studio.shown.contains { $0.id == id } }) { studio.filter = "" }
 		var made = scene()
 		if !studio.lit.isEmpty, !ids.allSatisfy({ made.world[$0] != nil }) {
 			studio.lit = []
@@ -143,28 +179,57 @@ struct Flow: View {
 		studio.remove()
 	}
 
-	func tiles(_ sheet: Atlas.Sheet, _ shots: [Shot], _ spots: [Int: CGRect]) -> [(group: Design.Group?, frame: CGRect)] {
-		let moved = Set(shots.filter { $0.place != nil || $0.id == held }.map(\.id))
+	func said(_ shot: Shot, _ group: Design.Group, _ width: CGFloat) -> Said {
+		width < 56 ? (false, false) : (Design.base(shot.name) == group.name, width >= 220 && studio.tied[group.host] != nil)
+	}
+
+	func lip(_ shot: Shot, _ spot: CGRect, _ said: Said) -> CGFloat {
 		let room = Atlas.head * lens.unit
-		let crown = Atlas.crown * lens.unit
-		let pad = 0.06 * lens.unit
+		if renaming == shot.id { return max(24, min(room, 34)) }
+		guard room >= 9, spot.width >= 24 else { return 0 }
+		if said.name, said.tie || studio.tied[shot.id] == nil || spot.width < (room >= 28 ? 60 : 190) { return 0 }
+		return max(11, min(room, 34))
+	}
+
+	func tiles(_ sheet: Atlas.Sheet, _ shots: [Shot], _ spots: [Int: CGRect]) -> [Tile] {
+		let named = Dictionary(shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		let grouped = Dictionary(studio.clusters.flatMap { group in group.screens.map { ($0, group) } }, uniquingKeysWith: { first, _ in first })
 		return sheet.families.compactMap { family in
-			guard let host = family.first else { return nil }
-			let inside = moved.contains(host) ? [host] : family.filter { !moved.contains($0) }
+			guard let host = family.first, let base = spots[host], let shot = named[host] else { return nil }
+			let there = family.filter { spots[$0] != nil && named[$0] != nil }
 			let group = grouped[host]
-			let boxes = inside.compactMap { spots[$0] }.map { CGRect(x: $0.minX, y: $0.minY - room, width: $0.width, height: $0.height + room) }
-			guard !boxes.isEmpty, group != nil || boxes.count > 1 else { return nil }
-			var frame = boxes.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -pad, dy: -pad)
-			if group != nil {
-				frame.origin.y -= crown
-				frame.size.height += crown
+			guard group != nil || there.count > 1 else { return nil }
+			let width = there.reduce(base.maxX) { max($0, spots[$1]?.maxX ?? $0) } - base.minX
+			let heading = group.map { said(shot, $0, width) } ?? (false, false)
+			var frame = there.reduce(CGRect.null) { out, id in
+				guard let spot = spots[id], let shot = named[id] else { return out }
+				let lift = lip(shot, spot, id == host ? heading : (false, false))
+				return out.union(CGRect(x: spot.minX, y: spot.minY - lift, width: spot.width, height: spot.height + lift))
 			}
-			return (group, frame)
+			var head = CGRect.zero
+			if group != nil {
+				head = CGRect(x: base.minX, y: base.minY - lip(shot, base, heading) - crown, width: width, height: crown)
+				frame = frame.union(head)
+			}
+			return Tile(group: group, family: there, frame: frame.insetBy(dx: -pad, dy: -pad), head: head)
 		}
 	}
 
-	func frames(_ tiles: [(group: Design.Group?, frame: CGRect)]) -> some View {
+	func pull(_ ids: [Int], _ rest: [Int: CGRect]) -> some Gesture {
+		DragGesture(minimumDistance: 3, coordinateSpace: .named("board")).onChanged { drag in
+			held = ids
+			pulled = CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit)
+		}.onEnded { drag in
+			for id in ids {
+				guard let spot = rest[id] else { continue }
+				studio.place(id, CGPoint(x: spot.minX + drag.translation.width / lens.unit, y: spot.minY + drag.translation.height / lens.unit))
+			}
+			held = []
+			pulled = .zero
+		}
+	}
+
+	func frames(_ tiles: [Tile]) -> some View {
 		ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in
 			RoundedRectangle(cornerRadius: Ink.card).fill(Ink.tile)
 				.overlay(RoundedRectangle(cornerRadius: Ink.card).strokeBorder(Ink.line, lineWidth: 1))
@@ -174,12 +239,12 @@ struct Flow: View {
 		}
 	}
 
-	@ViewBuilder func banner(_ group: Design.Group, _ frame: CGRect) -> some View {
-		let tall = Atlas.crown * lens.unit
-		let size = min(13, max(9, tall * 0.55))
+	@ViewBuilder func banner(_ group: Design.Group, _ tile: Tile, _ rest: [Int: CGRect], _ lit: Bool) -> some View {
+		let head = tile.head
+		let size = min(13, max(9, head.height * 0.65))
 		let states = group.screens.count - 1
 		if heading == group.number {
-			TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 12)).frame(width: max(170, frame.width - 12))
+			TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 12)).frame(width: max(170, head.width - 2))
 				.padding(.horizontal, 5).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.lift))
 				.focused($typing)
 				.onSubmit {
@@ -189,24 +254,25 @@ struct Flow: View {
 				}
 				.onExitCommand { heading = 0 }
 				.onAppear { typing = true }
-				.offset(x: frame.minX + 2, y: frame.minY + 2)
-		} else if frame.width >= 14 {
+				.offset(x: head.minX - 5, y: head.minY - 2)
+		} else if head.width >= 14 {
 			HStack(alignment: .firstTextBaseline, spacing: 5) {
 				Text("\(group.number)").font(.system(size: size, weight: .bold)).monospacedDigit().foregroundStyle(Ink.fg).fixedSize()
-				if frame.width >= 56 {
+				if head.width >= 56 {
 					Text(group.name).font(.system(size: size, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1)
 				}
-				if frame.width >= 220, let tie = studio.tied[group.host] {
+				if head.width >= 220, let tie = studio.tied[group.host] {
 					Text(tie.name).font(.system(size: size - 1, design: .monospaced)).foregroundStyle(Ink.accent).lineLimit(1)
+						.onTapGesture { model.jump(studio.root + "/" + tie.path, tie.line > 0 ? tie.line : nil) }
 				}
-				if frame.width >= 130, states > 0 {
+				if head.width >= 130, states > 0 {
 					Text(states == 1 ? "1 state" : "\(states) states").font(.system(size: size - 1)).foregroundStyle(Ink.dim).lineLimit(1)
 				}
 			}
-			.frame(width: max(8, frame.width - 10), height: max(13, tall), alignment: .leading)
+			.frame(width: head.width, height: head.height, alignment: .leading)
 			.clipped()
 			.contentShape(Rectangle())
-			.cursor(.pointingHand)
+			.cursor(tile.family.contains { held.contains($0) } ? .closedHand : .pointingHand)
 			.onTapGesture(count: 2) {
 				title = group.name
 				heading = group.number
@@ -214,8 +280,17 @@ struct Flow: View {
 			.onTapGesture {
 				if let shot = studio.shown.first(where: { $0.id == group.host }) { select(shot) }
 			}
-			.tip("Group \(group.number), \(group.name): double click renames it")
-			.offset(x: frame.minX + 5, y: frame.minY + 1)
+			.gesture(pull(tile.family, rest), including: lit ? .subviews : .all)
+			.tip("Group \(group.number), \(group.name): drag moves the whole group, double click renames it")
+			.contextMenu {
+				Button("Rename") {
+					title = group.name
+					heading = group.number
+				}
+				Button("Lay Out Again") { tile.family.forEach { studio.place($0, nil) } }
+					.disabled(lit || !studio.shown.contains { tile.family.contains($0.id) && $0.place != nil })
+			}
+			.offset(x: head.minX, y: head.minY)
 		}
 	}
 
@@ -310,7 +385,7 @@ struct Flow: View {
 		.position(x: min(max(at.x, 130), max(130, size.width - 130)), y: min(max(at.y, 16), max(16, size.height - 16)))
 	}
 
-	@ViewBuilder func caption(_ shot: Shot, _ spot: CGRect, _ word: String?, _ titled: String?) -> some View {
+	@ViewBuilder func caption(_ shot: Shot, _ spot: CGRect, _ word: String?, _ said: Said) -> some View {
 		let room = Atlas.head * lens.unit
 		let size = min(11, max(8, room * 0.65))
 		if renaming == shot.id {
@@ -321,25 +396,23 @@ struct Flow: View {
 				.onExitCommand { renaming = 0 }
 				.onAppear { typing = true }
 		} else if room >= 9, spot.width >= 24 {
-			let grouped = word != nil && shot.place == nil
-			let short = spot.width < 130
-			let brief = grouped ? word ?? "" : Design.base(shot.name)
-			let shown = !short ? shot.name : !grouped && brief == titled ? "" : brief
+			let grouped = word != nil
+			let shown = said.name ? "" : spot.width >= 130 ? shot.name : grouped ? word ?? "" : Design.base(shot.name)
 			let text = Text(shown).font(.system(size: size, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(grouped ? .head : .tail)
 				.onTapGesture(count: 2) { rename(shot) }
-			let tie = studio.tied[shot.id]
+			let tie = said.tie ? nil : studio.tied[shot.id]
 			let link = Text(tie?.name ?? "").font(.system(size: size - 1, design: .monospaced)).foregroundStyle(Ink.accent).lineLimit(1)
 				.contentShape(Rectangle()).cursor(.pointingHand)
 				.onTapGesture { if let tie { model.jump(studio.root + "/" + tie.path, tie.line > 0 ? tie.line : nil) } }
 				.tip(tie.map { "Drawn by \($0.name) in \($0.path)" } ?? "")
 			if room >= 28, spot.width >= 60 {
 				VStack(alignment: .leading, spacing: 0) {
-					text
+					if !shown.isEmpty { text }
 					if tie != nil { link }
 				}
 			} else {
 				HStack(spacing: 6) {
-					text
+					if !shown.isEmpty { text }
 					if tie != nil, spot.width >= 190 { link }
 				}
 			}
@@ -360,15 +433,14 @@ struct Flow: View {
 		.clipped()
 	}
 
-	func node(_ shot: Shot, _ spot: CGRect, _ word: String?, _ spots: [Int: CGRect], _ current: Bool, _ lit: [Design.Flow], _ titled: String?) -> some View {
-		let room = Atlas.head * lens.unit
-		let head = renaming == shot.id ? max(24, min(room, 34)) : room >= 9 ? max(11, min(room, 34)) : 0
+	func node(_ shot: Shot, _ spot: CGRect, _ word: String?, _ spots: [Int: CGRect], _ current: Bool, _ lit: [Design.Flow], _ said: Said, _ ids: [Int], _ rest: [Int: CGRect]) -> some View {
+		let head = lip(shot, spot, said)
 		let pointed = over == shot.id || wire.map { $0.from != shot.id && spot.contains($0.to) } == true
 		let handled = (current || over == shot.id || wire?.from == shot.id) && spot.width >= 24
 		let numbered = badges(shot.id, lit)
 		return VStack(alignment: .leading, spacing: 0) {
 			if head > 0 {
-				caption(shot, spot, word, titled).frame(width: renaming == shot.id ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
+				caption(shot, spot, word, said).frame(width: renaming == shot.id ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
 			}
 			picture(shot, spot)
 				.overlay(Rectangle().strokeBorder(current || pointed ? Ink.accent : Ink.line, lineWidth: current ? 2 : 1))
@@ -394,16 +466,8 @@ struct Flow: View {
 				.onHover { over = $0 ? shot.id : over == shot.id ? 0 : over }
 				.onTapGesture(count: 2) { open(shot) }
 				.onTapGesture { select(shot) }
-				.gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("board")).onChanged { drag in
-					held = shot.id
-					pulled = CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit)
-				}.onEnded { drag in
-					let at = shot.place ?? CGPoint(x: (spot.minX - lens.pan.width) / lens.unit - pulled.width, y: (spot.minY - lens.pan.height) / lens.unit - pulled.height)
-					studio.place(shot.id, CGPoint(x: at.x + drag.translation.width / lens.unit, y: at.y + drag.translation.height / lens.unit))
-					held = 0
-					pulled = .zero
-				}, including: lit.isEmpty ? .all : .subviews)
-				.cursor(held == shot.id ? .closedHand : .pointingHand)
+				.gesture(pull(ids, rest), including: lit.isEmpty ? .all : .subviews)
+				.cursor(held.contains(shot.id) ? .closedHand : .pointingHand)
 				.tip("\(shot.name)  \(shot.width)×\(shot.height)" + (studio.tied[shot.id].map { "\nDrawn by \($0.name)" } ?? "") + (shot.note.isEmpty ? "" : "\n" + shot.note))
 				.contextMenu {
 					Button("Open") { open(shot) }
@@ -449,7 +513,7 @@ struct Flow: View {
 	}
 
 	func bar(_ shot: Shot, _ spot: CGRect) -> some View {
-		let above = spot.minY - min(Atlas.head * lens.unit, 34) - (studio.clusters.isEmpty ? 0 : max(13, Atlas.crown * lens.unit)) - 14
+		let above = spot.minY - min(Atlas.head * lens.unit, 34) - (studio.clusters.isEmpty ? 0 : crown) - 14
 		return HStack(spacing: 2) {
 			Icon(name: "arrow.up.left.and.arrow.down.right", size: 10, tip: "Open \(shot.name) to select or highlight a spot") { open(shot) }
 			Icon(name: "pencil", size: 10, tip: "Rename \(shot.name)") { rename(shot) }
@@ -484,9 +548,9 @@ struct Flow: View {
 		let spots = world.mapValues { lens.screen($0) }
 		let window = CGRect(origin: .zero, size: size).insetBy(dx: -160, dy: -160)
 		let active = Set([selected, over, wire?.from ?? 0]).subtracting([0])
-		let moved = Set(shots.filter { $0.place != nil || $0.id == held }.map(\.id))
+		let moved = strayed(sheet, world)
 		let chart = studio.chart
-		let found = Design.find(studio.query, chart)
+		let found = studio.found(chart)
 		let seeking = Design.matcher(studio.query) != nil
 		let sought = chart.flows.filter { found.flows.contains($0.number) }
 		let hot: Set<Int>? = seeking ? Set(found.screens + found.actions.flatMap { [$0.from, $0.to] } + sought.flatMap(\.screens) + chart.groups.filter { found.groups.contains($0.number) }.flatMap(\.screens)) : nil
@@ -509,9 +573,11 @@ struct Flow: View {
 		let lines = Atlas.curves(plain, spots) + Atlas.curves(states, spots)
 		let lit = lines.filter { active.contains($0.join.from) || active.contains($0.join.to) || chosen == $0.join }
 		let seen = lines.filter { window.intersects(CGRect(x: min($0.curve.start.x, $0.curve.end.x), y: min($0.curve.start.y, $0.curve.end.y), width: abs($0.curve.end.x - $0.curve.start.x) + 1, height: abs($0.curve.end.y - $0.curve.start.y) + 1)) }
-		let tiles = tiles(sheet, shots, spots).filter { window.intersects($0.frame) }
-		let titles = Dictionary(tiles.filter { $0.frame.width >= 56 }.compactMap { tile in tile.group.map { ($0.host, $0.name) } }, uniquingKeysWith: { first, _ in first })
-		let marks = lens.unit >= 24 || !made.lit.isEmpty && lens.unit >= 12 ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + tiles.filter { $0.group != nil }.map { CGRect(x: $0.frame.minX, y: $0.frame.minY, width: min($0.frame.width, 180), height: max(14, Atlas.crown * lens.unit)) }) : []
+		let tiles = tiles(sheet, shots, spots).filter { tile in window.intersects(tile.frame) || tile.family.contains { held.contains($0) } }
+		let headed = tiles.compactMap { tile in tile.group.map { (group: $0, tile: tile) } }
+		let titles = Dictionary(headed.compactMap { one in shots.first { $0.id == one.tile.family.first }.map { ($0.id, said($0, one.group, one.tile.head.width)) } }, uniquingKeysWith: { first, _ in first })
+		let families = Dictionary(sheet.families.compactMap { family in family.first.map { ($0, family) } }, uniquingKeysWith: { first, _ in first })
+		let marks = lens.unit >= 24 || !made.lit.isEmpty && lens.unit >= 12 ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + headed.map { CGRect(x: $0.tile.head.minX, y: $0.tile.head.minY, width: min($0.tile.head.width, 180), height: $0.tile.head.height) }) : []
 		return ZStack(alignment: .topLeading) {
 			Rectangle().fill(Color.clear).contentShape(Rectangle()).cursor(from == nil ? .openHand : .closedHand)
 				.gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("board")).onChanged { drag in
@@ -529,14 +595,14 @@ struct Flow: View {
 			frames(tiles)
 			strokes(seen.filter { one in !lit.contains { $0.join == one.join } }, false, look)
 			ForEach(shots) { shot in
-				if let spot = spots[shot.id], window.intersects(spot) || shot.id == held || shot.id == wire?.from {
-					node(shot, spot, sheet.words[shot.id], spots, shot.id == selected, made.lit, titles[shot.id])
+				if let spot = spots[shot.id], window.intersects(spot) || held.contains(shot.id) || shot.id == wire?.from {
+					node(shot, spot, sheet.words[shot.id], spots, shot.id == selected, made.lit, titles[shot.id] ?? (false, false), families[shot.id] ?? [shot.id], made.rest)
 						.opacity(hot?.contains(shot.id) == false ? 0.2 : 1)
 				}
 			}
-			ForEach(tiles.compactMap { tile in tile.group.map { (group: $0, frame: tile.frame) } }, id: \.group.number) { tile in
-				banner(tile.group, tile.frame)
-					.opacity(hot.map { found in tile.group.screens.contains { found.contains($0) } } == false ? 0.3 : 1)
+			ForEach(headed, id: \.group.number) { one in
+				banner(one.group, one.tile, made.rest, !made.lit.isEmpty)
+					.opacity(hot.map { found in one.group.screens.contains { found.contains($0) } } == false ? 0.3 : 1)
 			}
 			strokes(lit, true, look)
 			if let wire, let spot = spots[wire.from] {
@@ -554,7 +620,7 @@ struct Flow: View {
 					chip(mark.join, mark.at, lit.contains { $0.join == mark.join }, look(mark.join), made.tints[mark.join] != nil)
 				}
 			}
-			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held == 0, wire == nil, renaming == 0, chosen == nil {
+			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held.isEmpty, wire == nil, renaming == 0, chosen == nil {
 				bar(shot, spot)
 			}
 			if let chosen, let line = lines.first(where: { $0.join == chosen }) {

@@ -511,7 +511,7 @@ struct Shell: View {
 					Icon(name: "wand.and.stars", tip: "Clean up the repo picked on the left: the judge rewrites every row by its rules and drops what is uncertain, contradicted, restated or about another repo") { model.recall.align() }
 				}
 				if model.paged || model.memoryOpen {
-					Icon(name: "magnifyingglass", tip: "Search this page, words or /regexp/") { model.seek() }
+					Icon(name: "magnifyingglass", tip: model.screen == "design" && !model.memoryOpen ? "Search the wireframe: screens, actions, flows and groups, in the list on the board" : "Search this page, words or /regexp/") { model.seek() }
 				}
 				if !model.comparing.isEmpty {
 					Text(model.comparing + (model.region.isEmpty ? "" : " · " + model.region)).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)

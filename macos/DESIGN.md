@@ -225,8 +225,11 @@ The tasks and the live work of every agent (`Board.swift`). Two icons over the u
 - **Order:** the open tasks as modules (`BoardGraph.swift`), one column per wave from left to right, the highest priority on top; a task with no wave stands in a last column, "unplaced". A module says the status, `blocked` when it waits, the domain, the priority and what it waits on. A wire runs from a task to each task that depends on it. A click opens the task as a card does. It scrolls both ways and nothing in it moves until the data changes.
 
 ### Design page
-The boards of inspiration, screenshots and wireframe pages (`DesignSection.swift`). Board chips stand above the content while there are several boards.
+The boards of inspiration, screenshots and wireframe pages (`DesignSection.swift`).
 
+- **Top bar:** three things. The panel menu (`DesignBar.swift`): the boards, Make It a Wireframe or a Mood Board, New Wireframe, New Mood Board, and New Round on a wireframe. The tabs Wireframe, Concepts and Design. The view toggle group (`DesignTools.swift`): grid, board, findings and code graph, then the board's zoom slider and fit or the grid's zoom, selection count and trash, and a `+` menu with image files, paste, image url, page and new concept. A new wireframe, mood board or concept, an image url and a page ask for their text in a prompt; a page prompt left empty opens the file picker.
+- **Search:** the legend's field is the one search of the page. The magnifier opens the legend and focuses it, and return opens the first screen.
+- **Groups:** a frame is the box around all the group's screens with an even inset, its heading directly on the base screen. Dragging the base screen or the heading moves the whole group and saves each screen's place; dragging a state moves only that state; a state with no saved place follows its base. Lay Out Again on the heading's context menu clears the group's saved places.
 - **Flow:** every page of the board, and every linked image, as a frame with its name, run live and laid in columns from where the links start (`Flow.swift`). A link is a wire with an arrow and its label. The arrow icon of a frame starts a link and a click on another frame ends it, labelled by the field; the frame's context menu unlinks. A double click opens the frame.
 - **Open image or page:** two icons pick the mark, a dashed region or a `warn` marker box; a page has a third that hands clicks to the page. The comment in the field is saved on the mark as a task, and its badge shows the finding and task numbers.
 
