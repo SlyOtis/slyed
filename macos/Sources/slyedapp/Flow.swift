@@ -215,14 +215,25 @@ struct Flow: View {
 		}
 	}
 
+	func land(_ ids: [Int], _ rest: [Int: CGRect], _ by: CGSize) -> CGSize {
+		let made = scene()
+		var spots = rest
+		for id in ids { spots[id] = rest[id]?.offsetBy(dx: by.width, dy: by.height) }
+		let all = tiles(made.sheet, made.shots, spots.mapValues { lens.screen($0) })
+		guard let tile = all.first(where: { $0.family.first == ids.first }) else { return by }
+		let spot = Design.free(tile.frame, all.filter { $0.family.first != ids.first }.map(\.frame))
+		return CGSize(width: by.width + (spot.x - tile.frame.minX) / lens.unit, height: by.height + (spot.y - tile.frame.minY) / lens.unit)
+	}
+
 	func pull(_ ids: [Int], _ rest: [Int: CGRect]) -> some Gesture {
 		DragGesture(minimumDistance: 3, coordinateSpace: .named("board")).onChanged { drag in
 			held = ids
 			pulled = CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit)
 		}.onEnded { drag in
+			let by = land(ids, rest, CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit))
 			for id in ids {
 				guard let spot = rest[id] else { continue }
-				studio.place(id, CGPoint(x: spot.minX + drag.translation.width / lens.unit, y: spot.minY + drag.translation.height / lens.unit))
+				studio.place(id, CGPoint(x: spot.minX + by.width, y: spot.minY + by.height))
 			}
 			held = []
 			pulled = .zero

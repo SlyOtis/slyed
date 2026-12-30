@@ -85,6 +85,15 @@ extension Design {
 		}
 	}
 
+	public static func free(_ frame: CGRect, _ taken: [CGRect]) -> CGPoint {
+		let held = taken.map { $0.insetBy(dx: 0.001, dy: 0.001) }
+		let columns = [frame.minX] + taken.flatMap { [$0.minX - frame.width, $0.maxX] }
+		let rows = [frame.minY] + taken.flatMap { [$0.minY - frame.height, $0.maxY] }
+		func far(_ at: CGPoint) -> CGFloat { hypot(at.x - frame.minX, at.y - frame.minY) }
+		let spots = columns.flatMap { x in rows.map { CGPoint(x: x, y: $0) } }.sorted { far($0) < far($1) }
+		return spots.first { at in !held.contains { $0.intersects(CGRect(origin: at, size: frame.size)) } } ?? frame.origin
+	}
+
 	public static func plain(_ name: String) -> String {
 		(["png", "jpg", "jpeg", "webp", "html"].contains((name as NSString).pathExtension.lowercased()) ? (name as NSString).deletingPathExtension : name).lowercased()
 	}

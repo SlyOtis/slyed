@@ -404,6 +404,15 @@ private func steps(_ chart: Design.Chart, _ name: String) -> [String] {
 	#expect(Design.group(held.store, ["rename", "99", "x"], [:], false, project: 0) == 1)
 }
 
+@Test func aDroppedFrameLandsAtTheNearestFreePlace() {
+	let taken = [CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 0, y: 120, width: 100, height: 100)]
+	func drop(_ x: CGFloat, _ y: CGFloat) -> CGPoint { Design.free(CGRect(x: x, y: y, width: 50, height: 50), taken) }
+	#expect(drop(300, 0) == CGPoint(x: 300, y: 0))
+	#expect(drop(100, 40) == CGPoint(x: 100, y: 40))
+	#expect(drop(20, -30) == CGPoint(x: 20, y: -50))
+	#expect(drop(20, 90) == CGPoint(x: -50, y: 90))
+}
+
 @Test func findMatchesScreensActionsFlowsAndGroups() throws {
 	let held = try wired()
 	defer { try? FileManager.default.removeItem(atPath: held.dir) }
