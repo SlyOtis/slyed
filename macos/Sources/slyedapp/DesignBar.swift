@@ -19,7 +19,7 @@ struct DesignBar: View {
 	}
 
 	var body: some View {
-		let panel = studio.boards.first { $0.id == studio.board && ["grid", "flow", "findings", "canvas"].contains(studio.part) }
+		let panel = studio.boards.first { $0.id == studio.board && ["grid", "flow", "findings", "gallery"].contains(studio.part) }
 		HStack(spacing: 9) {
 			if !studio.busy.isEmpty {
 				ProgressView().controlSize(.small)

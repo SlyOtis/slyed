@@ -279,6 +279,12 @@ extension Design {
 		Flow(number: number, name: name, steps: steps, states: steps.map { step in groups.first { $0.host == step }.map { Array($0.screens.dropFirst()) } ?? [] }, mark: mark, tags: tags)
 	}
 
+	public static func order(_ ids: [Int], _ groups: [Group], _ only: Set<Int>? = nil) -> [Int] {
+		let held = Set(ids)
+		var seen: Set<Int> = []
+		return (groups.sorted { $0.number < $1.number }.flatMap(\.screens) + ids).filter { held.contains($0) && only?.contains($0) != false && seen.insert($0).inserted }
+	}
+
 	public static func derived(_ groups: [Group], _ names: [Int: String], _ hops: [Hop]) -> [Flow] {
 		let made = navigation(groups, names, hops)
 		func number(_ id: Int) -> Int { made.number[id] ?? 0 }

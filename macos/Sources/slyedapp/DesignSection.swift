@@ -5,7 +5,6 @@ import Chrome
 struct DesignSection: View {
 	@ObservedObject var model: Model
 	@ObservedObject var studio: Studio
-	@StateObject private var sight = Sight()
 
 	func chip(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
 		Text(text).font(.system(size: 9.5, weight: .medium)).foregroundStyle(on ? Color.white : Ink.dim)
@@ -367,38 +366,26 @@ struct DesignSection: View {
 				case "spec": ScrollView { spec.background(Thin()) }.scrollIndicators(.visible)
 				case "grid":
 					if studio.opened > 0 { large } else { grid }
-				case "canvas":
-					Outline(model: model, studio: studio, sight: sight)
-						.onDrop(of: [.fileURL, .url, .image], isTargeted: nil) { providers in
-							studio.drop(providers)
-							return true
-						}
 				default:
-					if studio.opened > 0 { large } else { Flow(model: model, studio: studio, lens: studio.lens) }
+					if studio.opened > 0 { large } else { Flow(model: model, studio: studio, lens: studio.lens).id(studio.part) }
 				}
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 			.frame(minHeight: studio.opened > 0 ? 260 : nil)
 			}
-			VStack(alignment: .trailing, spacing: 6) {
-			if studio.part == "canvas" {
-				Enlarger(sight: sight, model: model, step: { sight.zoom = $0 == 0 ? 1 : min(4, max(0.25, sight.zoom * (1 + $0 * 4))) }, noun: "canvas")
-			}
-			if studio.part != "flow" || studio.opened > 0 {
+			if !["flow", "gallery"].contains(studio.part) || studio.opened > 0 {
 				VStack(spacing: 4) {
-					Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : studio.part == "canvas" ? "A url or .html file to capture a screen" : "A message for the Claude Code session of this project", deep: 0)
+					Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : "A message for the Claude Code session of this project", deep: 0)
 					HStack(spacing: 2) {
-						if !["spec", "canvas", "flow"].contains(studio.part) {
+						if !["spec", "flow"].contains(studio.part) {
 							Icon(name: "chevron.up", tip: "Previous, ⌥↑") { model.stepDesign(false) }
 							Icon(name: "chevron.down", tip: "Next, ⌥↓") { model.stepDesign(true) }
 						}
 						Spacer(minLength: 6)
 						Verdict(accept: false, on: false, tip: "Send the text to the Claude Code session of this project, with the board and what is in focus", symbol: "paperplane") { model.askDesign() }
 							.padding(.trailing, 6)
-						if studio.opened > 0, ["grid", "flow"].contains(studio.part) {
+						if studio.opened > 0, ["grid", "flow", "gallery"].contains(studio.part) {
 							Verdict(accept: true, on: false, tip: "Save the comment in the field on the selection, or on the whole screen, as a task", symbol: "pin") { studio.pin(true) }
-						} else if studio.focus > 0, studio.part == "canvas" {
-							Verdict(accept: true, on: false, tip: "Save the comment in the field on this screen as a task", symbol: "pin") { studio.pin(true) }
 						} else if studio.part == "spec" {
 							Verdict(accept: true, on: false, tip: "Keep the spec; agents read it with slyed design get") { studio.keep() }
 						} else if let pin {
@@ -425,7 +412,6 @@ struct DesignSection: View {
 				}
 				.modifier(Composer(deep: 0))
 				.frame(width: min(560, max(380, (box.size.width + (model.bare ? 0 : model.width + 16) + 20) * 0.36)) - 20)
-			}
 			}
 			if let held = studio.versus {
 				Compare(studio: studio, pin: held)

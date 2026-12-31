@@ -413,6 +413,14 @@ private func steps(_ chart: Design.Chart, _ name: String) -> [String] {
 	#expect(drop(20, 90) == CGPoint(x: -50, y: 90))
 }
 
+@Test func theGalleryWalksTheGroupsByNumberEachBaseBeforeItsStates() {
+	let groups = [Design.Group(number: 2, name: "leave", screens: [5, 4]), Design.Group(number: 1, name: "home", screens: [3, 1, 2])]
+	#expect(Design.order([1, 2, 3, 4, 5, 6], groups) == [3, 1, 2, 5, 4, 6])
+	#expect(Design.order([1, 2, 3, 4, 5, 6], groups, [2, 4, 6]) == [2, 4, 6])
+	#expect(Design.order([1, 3], groups) == [3, 1])
+	#expect(Design.order([9, 7, 8], []) == [9, 7, 8])
+}
+
 @Test func findMatchesScreensActionsFlowsAndGroups() throws {
 	let held = try wired()
 	defer { try? FileManager.default.removeItem(atPath: held.dir) }

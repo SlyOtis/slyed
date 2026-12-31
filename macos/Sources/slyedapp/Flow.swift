@@ -54,7 +54,7 @@ struct Flow: View {
 	}
 
 	var side: CGFloat {
-		studio.clusters.isEmpty && studio.routes.isEmpty ? 0 : studio.folded ? 40 : Legend.width + 8
+		studio.part == "gallery" || studio.clusters.isEmpty && studio.routes.isEmpty ? 0 : studio.folded ? 40 : Legend.width + 8
 	}
 
 	func scene() -> Drawn {
@@ -66,7 +66,7 @@ struct Flow: View {
 		if narrowed {
 			let chart = studio.chart
 			let tagged = Design.tagged(studio.marked, chart)
-			let held = tagged.union(lit.flatMap(\.screens))
+			let held = studio.kept ?? []
 			shots = shots.filter { held.contains($0.id) }.map { shot in
 				var one = shot
 				one.place = nil
@@ -155,7 +155,7 @@ struct Flow: View {
 	}
 
 	func select(_ shot: Shot) {
-		studio.at = studio.shown.firstIndex { $0.id == shot.id } ?? -1
+		studio.at = studio.deck.firstIndex { $0.id == shot.id } ?? -1
 		chosen = nil
 		if studio.naming != "screen \(shot.id)" { studio.unname("screen ") }
 		if studio.boxing != shot.id { studio.boxing = 0 }
@@ -434,12 +434,7 @@ struct Flow: View {
 		let room = Atlas.head * lens.unit
 		let size = min(11, max(8, room * 0.65))
 		if studio.naming == "screen \(shot.id)" {
-			TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: max(170, spot.width))
-				.padding(.horizontal, 5).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.lift))
-				.focused($typing)
-				.onSubmit { keep(shot) }
-				.onExitCommand { studio.naming = "" }
-				.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
+			field(shot, max(170, spot.width))
 		} else if room >= 9, spot.width >= 24 {
 			let grouped = word != nil
 			let shown = said.name ? "" : spot.width >= 130 ? shot.name : grouped ? word ?? "" : Design.base(shot.name)
@@ -464,10 +459,19 @@ struct Flow: View {
 		}
 	}
 
-	func picture(_ shot: Shot, _ spot: CGRect) -> some View {
+	func field(_ shot: Shot, _ width: CGFloat? = nil) -> some View {
+		TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: width)
+			.padding(.horizontal, 5).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.lift))
+			.focused($typing)
+			.onSubmit { keep(shot) }
+			.onExitCommand { studio.naming = "" }
+			.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
+	}
+
+	func picture(_ shot: Shot, _ spot: CGRect, _ full: Bool = false) -> some View {
 		Group {
 			if shot.page.isEmpty {
-				Plate(db: studio.store, id: shot.id, side: min(960, Plate.side(shot, spot.width)))
+				Plate(db: studio.store, id: shot.id, full: full, side: full ? 0 : min(960, Plate.side(shot, spot.width)))
 			} else if spot.width >= 90, let leaf = studio.leaf(shot, false) {
 				Web(view: leaf)
 			} else {
@@ -533,6 +537,47 @@ struct Flow: View {
 			})
 	}
 
+	func traced(_ shot: Shot, _ spot: CGRect) -> some View {
+		ZStack(alignment: .topLeading) {
+			if studio.boxing == shot.id { pencil(shot, spot) }
+			if let box = studio.boxing == shot.id ? drawing : studio.writing?.image == shot.id ? studio.writing?.box : nil { dashed(box, spot) }
+		}
+	}
+
+	@ViewBuilder func menu(_ shot: Shot) -> some View {
+		Button("Open") { open(shot) }
+		Button("Rename") { rename(shot) }
+		Button("Comment on It") { write(shot, nil) }
+		Button("Comment on a Box") { arm(shot) }
+		ForEach(shot.pins.filter { $0.after > 0 }) { pin in
+			Button("Compare Comment \(pin.n)") { studio.against = pin.id }
+		}
+		Button("Tags…") {
+			select(shot)
+			label(Tagging(kind: .screen, id: shot.id))
+		}
+		ForEach(studio.joins.filter { $0.from == shot.id }, id: \.to) { join in
+			Button("Unlink from " + name(join.to)) { studio.join(join.from, join.to, true) }
+		}
+		if studio.mood?.kind == "screens" {
+			Divider()
+			Button("New Flow from Here") { studio.change(["flow", "add", Design.base(shot.name), String(shot.id)]) }
+			Menu("Add to Flow") {
+				ForEach(studio.routes, id: \.number) { flow in
+					Button("\(flow.number)  \(flow.name)") { studio.change(["flow", "set", String(flow.number)] + (flow.steps + [shot.id]).map(String.init)) }
+				}
+			}
+			ForEach(studio.routes.filter { $0.steps.contains(shot.id) }, id: \.number) { flow in
+				Button("Remove from Flow \(flow.number)  \(flow.name)") {
+					let rest = flow.steps.filter { $0 != shot.id }
+					studio.change(rest.isEmpty ? ["flow", "drop", String(flow.number)] : ["flow", "set", String(flow.number)] + rest.map(String.init))
+				}
+			}
+			Divider()
+		}
+		Button("Remove from the Board") { remove(shot) }
+	}
+
 	func node(_ shot: Shot, _ spot: CGRect, _ word: String?, _ spots: [Int: CGRect], _ current: Bool, _ lit: [Design.Flow], _ said: Said, _ ids: [Int], _ rest: [Int: CGRect]) -> some View {
 		let head = lip(shot, spot, said)
 		let pointed = over == shot.id || wire.map { $0.from != shot.id && spot.contains($0.to) } == true
@@ -572,12 +617,7 @@ struct Flow: View {
 				.overlay(alignment: .topLeading) {
 					if !shot.pins.isEmpty, spot.width >= 120 { comments(shot, spot) }
 				}
-				.overlay(alignment: .topLeading) {
-					if studio.boxing == shot.id { pencil(shot, spot) }
-				}
-				.overlay(alignment: .topLeading) {
-					if let box = studio.boxing == shot.id ? drawing : studio.writing?.image == shot.id ? studio.writing?.box : nil { dashed(box, spot) }
-				}
+				.overlay(alignment: .topLeading) { traced(shot, spot) }
 				.contentShape(Rectangle())
 				.onHover { over = $0 ? shot.id : over == shot.id ? 0 : over }
 				.onTapGesture(count: 2) { open(shot) }
@@ -585,39 +625,7 @@ struct Flow: View {
 				.gesture(pull(ids, rest), including: studio.narrowed ? .subviews : .all)
 				.cursor(held.contains(shot.id) ? .closedHand : .pointingHand)
 				.tip("\(shot.name)  \(shot.width)×\(shot.height)" + (studio.tied[shot.id].map { "\nDrawn by \($0.name)" } ?? "") + (shot.note.isEmpty ? "" : "\n" + shot.note) + shot.pins.map { "\n" + $0.told }.joined())
-				.contextMenu {
-					Button("Open") { open(shot) }
-					Button("Rename") { rename(shot) }
-					Button("Comment on It") { write(shot, nil) }
-					Button("Comment on a Box") { arm(shot) }
-					ForEach(shot.pins.filter { $0.after > 0 }) { pin in
-						Button("Compare Comment \(pin.n)") { studio.against = pin.id }
-					}
-					Button("Tags…") {
-						select(shot)
-						label(Tagging(kind: .screen, id: shot.id))
-					}
-					ForEach(studio.joins.filter { $0.from == shot.id }, id: \.to) { join in
-						Button("Unlink from " + name(join.to)) { studio.join(join.from, join.to, true) }
-					}
-					if studio.mood?.kind == "screens" {
-						Divider()
-						Button("New Flow from Here") { studio.change(["flow", "add", Design.base(shot.name), String(shot.id)]) }
-						Menu("Add to Flow") {
-							ForEach(studio.routes, id: \.number) { flow in
-								Button("\(flow.number)  \(flow.name)") { studio.change(["flow", "set", String(flow.number)] + (flow.steps + [shot.id]).map(String.init)) }
-							}
-						}
-						ForEach(studio.routes.filter { $0.steps.contains(shot.id) }, id: \.number) { flow in
-							Button("Remove from Flow \(flow.number)  \(flow.name)") {
-								let rest = flow.steps.filter { $0 != shot.id }
-								studio.change(rest.isEmpty ? ["flow", "drop", String(flow.number)] : ["flow", "set", String(flow.number)] + rest.map(String.init))
-							}
-						}
-						Divider()
-					}
-					Button("Remove from the Board") { remove(shot) }
-				}
+				.contextMenu { menu(shot) }
 				.overlay(alignment: .trailing) {
 					if handled {
 						Circle().fill(Ink.accent).overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5)).frame(width: 12, height: 12)
@@ -636,9 +644,8 @@ struct Flow: View {
 		.offset(x: spot.minX, y: spot.minY - head)
 	}
 
-	func bar(_ shot: Shot, _ spot: CGRect) -> some View {
-		let above = spot.minY - min(Atlas.head * lens.unit, 34) - (studio.clusters.isEmpty ? 0 : crown) - 14
-		return HStack(spacing: 2) {
+	func tools(_ shot: Shot) -> some View {
+		HStack(spacing: 2) {
 			Icon(name: "text.bubble", size: 10, tip: "Comment on the whole of \(shot.name)") { write(shot, nil) }
 			Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
 			Icon(name: "tag", size: 10, tip: "Add or remove the tags of \(shot.name)") { label(Tagging(kind: .screen, id: shot.id)) }
@@ -650,7 +657,11 @@ struct Flow: View {
 		.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.lift))
 		.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
 		.fixedSize()
-		.position(x: max(spot.midX, side + 72), y: above > 12 ? above : spot.maxY + 14)
+	}
+
+	func bar(_ shot: Shot, _ spot: CGRect) -> some View {
+		let above = spot.minY - min(Atlas.head * lens.unit, 34) - (studio.clusters.isEmpty ? 0 : crown) - 14
+		return tools(shot).position(x: max(spot.midX, side + 72), y: above > 12 ? above : spot.maxY + 14)
 	}
 
 	func writer(_ writing: Writing) -> some View {
@@ -688,6 +699,18 @@ struct Flow: View {
 				Color.clear.onAppear { tall = box.size.height }.onChange(of: box.size.height) { _, now in tall = now }
 			})
 			.offset(x: min(max(anchor.minX, side + 8), max(side + 8, size.width - wide - 8)), y: min(max(top, 8), max(8, size.height - tall - 8)))
+	}
+
+	func written(_ writing: Writing, _ spot: CGRect, _ size: CGSize) -> some View {
+		let box = writing.box ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+		return floating(CGRect(x: spot.minX + box.minX * spot.width, y: spot.minY + box.minY * spot.height, width: box.width * spot.width, height: box.height * spot.height), size) { writer(writing) }
+			.id(writing.image)
+	}
+
+	func vacant(_ size: CGSize) -> some View {
+		Text(studio.boards.contains { $0.kind == "screens" } ? "Nothing on this panel. Drop images or html files here, or let an agent run slyed design shot." : "No wireframe yet. Make one from the panel menu, or let an agent run slyed design shot.")
+			.font(.system(size: 12)).foregroundStyle(Ink.dim).multilineTextAlignment(.center).padding(.horizontal, 20)
+			.frame(width: size.width, height: size.height).allowsHitTesting(false)
 	}
 
 	func wheeled(_ event: NSEvent) -> NSEvent? {
@@ -791,19 +814,13 @@ struct Flow: View {
 				editor(chosen, marks.first { $0.join == chosen }?.at ?? line.curve.point(0.5), size)
 			}
 			if let writing = studio.writing, let spot = spots[writing.image] {
-				let box = writing.box ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-				floating(CGRect(x: spot.minX + box.minX * spot.width, y: spot.minY + box.minY * spot.height, width: box.width * spot.width, height: box.height * spot.height), size) { writer(writing) }
-					.id(writing.image)
+				written(writing, spot, size)
 			}
 			if let on = studio.tagging, !on.listed, let anchor = on.kind == .screen ? spots[on.id] : headed.first(where: { $0.group.number == on.id })?.tile.head {
 				floating(anchor, size) { Tagger(studio: studio, on: on) }
 					.id("\(on.kind) \(on.id)")
 			}
-			if shots.isEmpty {
-				Text(studio.boards.contains { $0.kind == "screens" } ? "Nothing on this panel. Drop images or html files here, or let an agent run slyed design shot." : "No wireframe yet. Make one from the panel menu, or let an agent run slyed design shot.")
-					.font(.system(size: 12)).foregroundStyle(Ink.dim).multilineTextAlignment(.center).padding(.horizontal, 20)
-					.frame(width: size.width, height: size.height).allowsHitTesting(false)
-			}
+			if shots.isEmpty { vacant(size) }
 		}
 		.frame(width: size.width, height: size.height, alignment: .topLeading)
 		.coordinateSpace(name: "board")
@@ -827,7 +844,93 @@ struct Flow: View {
 		.onChange(of: studio.linking) { _, on in if !on { chosen = nil } }
 	}
 
-	var body: some View {
+	func heading(_ shot: Shot) -> some View {
+		let group = studio.clusters.first { $0.screens.contains(shot.id) }
+		let flows = studio.routes.filter { $0.screens.contains(shot.id) }
+		return VStack(alignment: .leading, spacing: 4) {
+			HStack(spacing: 8) {
+				if studio.naming == "screen \(shot.id)" {
+					field(shot)
+				} else {
+					Text(shot.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
+						.onTapGesture(count: 2) { rename(shot) }
+				}
+				Spacer(minLength: 8)
+				tools(shot)
+			}
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 6) {
+					if let group {
+						Text("\(group.number)  \(group.name)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.dim).lineLimit(1)
+					}
+					ForEach(flows, id: \.number) { flow in
+						Text("\(flow.number)  \(flow.name)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(Ink.slab).lineLimit(1)
+							.padding(.horizontal, 5).background(Capsule().fill(Legend.tone(flow.number)))
+					}
+					Legend.chips(shot.tags, 11)
+				}
+			}
+		}
+	}
+
+	func stage(_ shot: Shot) -> some View {
+		GeometryReader { box in
+			let ratio = CGFloat(max(shot.width, 1)) / CGFloat(max(shot.height, 1))
+			let wide = min(box.size.width, box.size.height * ratio)
+			let spot = CGRect(x: (box.size.width - wide) / 2, y: (box.size.height - wide / ratio) / 2, width: wide, height: wide / ratio)
+			ZStack(alignment: .topLeading) {
+				Color.clear.contentShape(Rectangle())
+					.onTapGesture {
+						studio.boxing = 0
+						studio.unname("screen ")
+					}
+				picture(shot, spot, true)
+					.overlay(Rectangle().strokeBorder(Ink.line, lineWidth: 1))
+					.overlay(alignment: .topLeading) { comments(shot, spot) }
+					.overlay(alignment: .topLeading) { traced(shot, spot) }
+					.contentShape(Rectangle())
+					.onTapGesture(count: 2) { open(shot) }
+					.contextMenu { menu(shot) }
+					.id(shot.id)
+					.offset(x: spot.minX, y: spot.minY)
+				if let writing = studio.writing, writing.image == shot.id {
+					written(writing, spot, box.size)
+				}
+				if let on = studio.tagging, !on.listed, on.kind == .screen, on.id == shot.id {
+					floating(spot, box.size) { Tagger(studio: studio, on: on) }
+						.id(on.id)
+				}
+			}
+		}
+	}
+
+	func arrow(_ symbol: String, _ tip: String, _ by: Int, _ count: Int) -> some View {
+		let reached = !(0..<count).contains(studio.at + by)
+		return Icon(name: symbol, size: 16, tip: tip) { studio.go(by) }
+			.disabled(reached).opacity(reached ? 0.3 : 1)
+	}
+
+	func gallery(_ size: CGSize) -> some View {
+		let deck = studio.deck
+		return ZStack {
+			if deck.indices.contains(studio.at) {
+				let shot = deck[studio.at]
+				VStack(alignment: .leading, spacing: 8) {
+					heading(shot)
+					HStack(spacing: 8) {
+						arrow("chevron.left", "Previous screen, ←", -1, deck.count)
+						stage(shot)
+						arrow("chevron.right", "Next screen, →", 1, deck.count)
+					}
+				}
+			} else {
+				vacant(size)
+			}
+		}
+		.frame(width: size.width, height: size.height)
+	}
+
+	var plan: some View {
 		GeometryReader { box in
 			ZStack(alignment: .topLeading) {
 				board(box.size)
@@ -842,6 +945,16 @@ struct Flow: View {
 			wheel.map(NSEvent.removeMonitor)
 			wheel = nil
 			lens.pointer = nil
+		}
+	}
+
+	var body: some View {
+		Group {
+			if studio.part == "gallery" {
+				GeometryReader { gallery($0.size) }
+			} else {
+				plan
+			}
 		}
 		.onDrop(of: [.fileURL, .url, .image], isTargeted: nil) { providers in
 			studio.drop(providers)

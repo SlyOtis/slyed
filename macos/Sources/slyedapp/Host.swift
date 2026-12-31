@@ -2524,7 +2524,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				}
 				return Concept(id: one["id"] as? Int ?? 0, name: one["name"] as? String ?? "", chosen: one["chosen"] as? Bool ?? false, palette: one["palette"] as? [String] ?? [], look: Look(one["spec"] as? [String: Any] ?? [:]), takes: takes)
 			}
-			let drawn = Studio.read(dir, shots, boards)
+			let drawn = Studio.read(dir)
 			let joins = (found?["links"] as? [[String: Any]] ?? []).map { Join(from: $0["from"] as? Int ?? 0, to: $0["to"] as? Int ?? 0, label: $0["label"] as? String ?? "") }
 			DispatchQueue.main.async {
 				guard dir == self.designed else { return }
@@ -2533,13 +2533,13 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					self.model.status = "slyed design could not read the boards of " + self.model.short(dir)
 					return
 				}
+				let held = studio.part == "gallery" ? studio.focus : 0
 				studio.store = found["store"] as? String ?? ""
 				studio.boards = boards
 				studio.shots = shots
 				studio.concepts = concepts
 				let fresh = studio.root != drawn.root
 				if fresh {
-					studio.placed = [:]
 					studio.leaves = [:]
 					studio.root = drawn.root
 					studio.opened = 0
@@ -2551,11 +2551,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				studio.fill(found)
 				studio.tied = drawn.tied
 				studio.leaves.values.filter { $0.target.isFileURL }.forEach { $0.reload() }
-				studio.sketches = drawn.sketches
-				studio.strands = drawn.strands
-				studio.laid = drawn.laid
-				studio.captured = drawn.captured
-				studio.hint = drawn.hint
 				if fresh, let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) {
 					studio.board = wire.id
 					studio.part = "flow"
@@ -2566,6 +2561,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				}
 				if !boards.contains(where: { $0.id == studio.board }) {
 					studio.board = boards.first?.id ?? 0
+				}
+				if held > 0 {
+					if let at = studio.deck.firstIndex(where: { $0.id == held }) { studio.at = at } else { studio.shut() }
 				}
 				if studio.concept == -1 {
 					studio.concept = concepts.last?.id ?? 0
@@ -2700,18 +2698,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			return
 		}
 		addDesign([text])
-	}
-
-	func captureDesign(_ sketch: Sketch) {
-		let given = model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard given.hasPrefix("http://") || given.hasPrefix("https://") || given.hasPrefix("file://") || given.hasSuffix(".html") else {
-			model.status = "write the url or the .html file of " + sketch.label + " in the field first"
-			return
-		}
-		model.pulse.draft = ""
-		let studio = model.studio
-		studio.busy = "capturing " + sketch.label
-		design(["shot", given, "--note", sketch.label, "--screen", sketch.path + "#" + sketch.label]) { _ in self.loadDesign() }
 	}
 
 	func askDesign() {
@@ -2870,6 +2856,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	func stepDesign(_ down: Bool) {
 		let studio = model.studio
 		guard studio.count > 0 else { return }
+		if studio.part == "gallery" {
+			studio.go(down ? 1 : -1)
+			return
+		}
 		studio.at = max(0, min(studio.count - 1, studio.at + (down ? 1 : -1)))
 		if studio.part == "grid", studio.at < studio.shown.count {
 			studio.picked = [studio.shown[studio.at].id]
@@ -2901,10 +2891,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				stepDesign(true)
 			}
 		default:
-			guard studio.at >= 0, studio.at < studio.shown.count else { return }
-			let shot = studio.shown[studio.at]
-			let note = studio.part == "flow" ? "" : model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-			if studio.part != "flow" { model.pulse.draft = "" }
+			let row = studio.deck
+			guard row.indices.contains(studio.at) else { return }
+			let shot = row[studio.at]
+			let board = ["flow", "gallery"].contains(studio.part)
+			let note = board ? "" : model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+			if !board { model.pulse.draft = "" }
 			let name = studio.current?.name ?? "Concept \(studio.concepts.count + 1)"
 			let ids = (studio.picked.count > 1 ? studio.picked : [shot.id]).map(String.init).joined(separator: ",")
 			design(["concept", name, accepted ? "--add" : "--remove", ids]) { done in
@@ -6015,6 +6007,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					self.stepDesign(event.keyCode == 125)
 					return nil
 				}
+				let studio = self.model.studio
+				if studio.part == "gallery", studio.opened == 0, studio.against == 0, self.model.talk == nil, !self.model.questionsOpen, event.keyCode == 123 || event.keyCode == 124, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, !((self.win.firstResponder as? NSTextView)?.isFieldEditor ?? false), NSApp.modalWindow == nil {
+					studio.go(event.keyCode == 124 ? 1 : -1)
+					return nil
+				}
 				if self.model.studio.part != "spec", self.model.studio.opened == 0, self.struck("accept", event) || self.struck("reject", event) {
 					self.judgeDesign(self.struck("reject", event) ? "rejected" : "accepted")
 					return nil
@@ -6162,7 +6159,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 		model.studio.round = { [unowned self] in self.roundDesign() }
 		model.studio.keep = { [unowned self] in self.keepDesign() }
 		model.studio.remove = { [unowned self] in self.removeDesign() }
-		model.studio.capture = { [unowned self] in self.captureDesign($0) }
 		model.openScout = { [unowned self] in self.scoutPanel(nil) }
 		model.openRemote = { [unowned self] in self.openScreen("pulls") }
 		model.remote.load = { [unowned self] in self.loadRemote() }

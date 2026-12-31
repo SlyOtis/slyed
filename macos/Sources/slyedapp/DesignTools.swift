@@ -16,9 +16,9 @@ struct DesignTools: View {
 	var body: some View {
 		Toggles {
 			Icon(name: "square.grid.3x3", on: studio.part == "grid", tip: "The images and pages of the panel as a grid") { studio.part = "grid"; studio.opened = 0; studio.at = studio.shown.isEmpty ? -1 : 0 }
-			Icon(name: "arrow.triangle.branch", on: studio.part == "flow", tip: "The panel as a board: every image a node to drag, with the links between them") { studio.part = "flow"; studio.opened = 0; studio.at = -1 }
+			Icon(name: "arrow.triangle.branch", on: studio.part == "flow", tip: "The panel as a board: every image a node to drag, with the links between them") { studio.enter("flow") }
+			Icon(name: "rectangle.center.inset.filled", on: studio.part == "gallery", tip: "The panel as a gallery: one screen at a time, large and in order, with ← and → to step through them") { studio.enter("gallery") }
 			Icon(name: "pin", on: studio.part == "findings", tip: "The findings pinned on the board, numbered across rounds") { studio.part = "findings"; studio.at = studio.pins.isEmpty ? -1 : 0 }
-			Icon(name: "point.3.connected.trianglepath.dotted", on: studio.part == "canvas", tip: "Code: the screens and components of this project as a graph, with the mood board images beside it") { studio.part = "canvas"; studio.opened = 0; studio.at = -1 }
 			if studio.part == "grid" {
 				divider
 				Slider(value: $studio.zoom, in: 80...360).frame(minWidth: 40, maxWidth: 90).controlSize(.mini).cursor(.pointingHand).tip("Zoom the grid")

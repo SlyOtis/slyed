@@ -97,6 +97,16 @@ final class Studio: ObservableObject {
 		!lit.isEmpty || !marked.isEmpty
 	}
 
+	var kept: Set<Int>? {
+		narrowed ? Design.tagged(marked, chart).union(isolated.flatMap(\.screens)) : nil
+	}
+
+	var deck: [Shot] {
+		guard part == "gallery" else { return shown }
+		let named = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		return Design.order(shown.map(\.id), clusters, kept).compactMap { named[$0] }
+	}
+
 	var versus: Pin? {
 		shots.flatMap(\.pins).first { $0.id == against && $0.after > 0 }
 	}
@@ -210,7 +220,25 @@ final class Studio: ObservableObject {
 	func step(_ image: Int) {
 		opened = image
 		region = nil
-		at = shown.firstIndex { $0.id == image } ?? at
+		at = deck.firstIndex { $0.id == image } ?? at
+	}
+
+	func enter(_ next: String) {
+		let held = part == "gallery" || next == "gallery" ? focus : 0
+		part = next
+		opened = 0
+		at = deck.firstIndex { $0.id == held } ?? (next == "gallery" && !deck.isEmpty ? 0 : -1)
+	}
+
+	func go(_ by: Int) {
+		let row = deck
+		guard row.indices.contains(at + by) else { return }
+		shut()
+		at += by
+		if opened > 0 {
+			opened = row[at].id
+			region = nil
+		}
 	}
 
 	func pick(_ mood: Mood) {
@@ -221,20 +249,22 @@ final class Studio: ObservableObject {
 		query = ""
 		picked = []
 		opened = 0
-		if !["grid", "flow", "findings"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
+		if !["grid", "flow", "findings", "gallery"].contains(part) { part = mood.kind == "screens" ? "flow" : "grid" }
+		if part == "gallery", !deck.isEmpty { at = 0 }
 	}
 
 	var wired: Bool {
-		["flow", "canvas"].contains(part) ? mood?.kind != "inspiration" : ["grid", "findings"].contains(part) && mood?.kind == "screens"
+		["flow", "gallery"].contains(part) ? mood?.kind != "inspiration" : ["grid", "findings"].contains(part) && mood?.kind == "screens"
 	}
 
 	func wireframe() {
+		let held = part == "gallery" ? focus : 0
 		if mood?.kind != "screens", let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) ?? boards.first(where: { $0.kind == "screens" }) {
 			board = wire.id
 			widen()
 		}
 		part = "flow"
-		at = -1
+		at = shown.firstIndex { $0.id == held } ?? -1
 		picked = []
 		opened = 0
 		shut()
@@ -242,8 +272,8 @@ final class Studio: ObservableObject {
 
 	var focus: Int {
 		if opened > 0 { return opened }
-		if part == "canvas" { return sketches.first { $0.id == listed }?.image ?? 0 }
-		return ["grid", "flow"].contains(part) && at >= 0 && at < shown.count ? shown[at].id : 0
+		let row = deck
+		return ["grid", "flow", "gallery"].contains(part) && row.indices.contains(at) ? row[at].id : 0
 	}
 
 	var pins: [Pin] {
@@ -259,7 +289,7 @@ final class Studio: ObservableObject {
 	}
 
 	var count: Int {
-		part == "grid" ? shown.count : part == "findings" ? pins.count : part == "concepts" ? concepts.count : 0
+		["grid", "gallery"].contains(part) ? deck.count : part == "findings" ? pins.count : part == "concepts" ? concepts.count : 0
 	}
 
 	var compared: [Concept] {
@@ -283,136 +313,17 @@ final class Studio: ObservableObject {
 		"split.design." + root + "#" + id
 	}
 
-	static func view(_ signature: String) -> Bool {
-		guard let colon = signature.firstIndex(of: ":") else { return false }
-		return signature[signature.index(after: colon)...].split(whereSeparator: { ", {".contains($0) }).contains("View")
-	}
-
-	static func lay(_ all: [Sketch], _ ties: [(String, String)]) -> [String: CGPoint] {
-		var out: [String: CGPoint] = [:]
-		let code = all.filter { $0.kind != "inspiration" }
-		let below = Dictionary(grouping: ties, by: \.0).mapValues { $0.map(\.1) }
-		let above = Dictionary(grouping: ties, by: \.1).mapValues { $0.map(\.0) }
-		var depth: [String: Int] = [:]
-		var queue = code.filter { $0.kind == "screen" }.map(\.id)
-		queue.forEach { depth[$0] = 0 }
-		var at = 0
-		while at < queue.count {
-			let id = queue[at]
-			at += 1
-			for next in below[id] ?? [] where depth[next] == nil {
-				depth[next] = depth[id, default: 0] + 1
-				queue.append(next)
-			}
-		}
-		let columns = Dictionary(grouping: code) { depth[$0.id] ?? (queue.isEmpty ? 0 : 1) }
-		var edge = 0.1
-		for level in columns.keys.sorted() {
-			func mean(_ one: Sketch) -> Double {
-				let up = (above[one.id] ?? []).compactMap { out[$0]?.y }
-				return up.isEmpty ? 2 : up.reduce(0, +) / Double(up.count)
-			}
-			let members = (columns[level] ?? []).sorted { (mean($0), $0.label) < (mean($1), $1.label) }
-			let tall = members.contains { $0.kind == "screen" } ? 3 : 8
-			for (n, one) in members.enumerated() {
-				out[one.id] = CGPoint(x: edge + Double(n / tall) * 0.19, y: 0.1 + Double(n % tall) * 0.9 / Double(tall))
-			}
-			edge += Double((members.count + tall - 1) / tall) * 0.19 + 0.06
-		}
-		var row = -1
-		var group = ""
-		var column = 0
-		let start = code.isEmpty ? 0.1 : edge + 0.08
-		for one in all.filter({ $0.kind == "inspiration" }).sorted(by: { ($0.group, $0.image) < ($1.group, $1.image) }) {
-			if one.group != group || column == 3 {
-				row += 1
-				column = 0
-				group = one.group
-			}
-			out[one.id] = CGPoint(x: start + Double(column) * 0.19, y: 0.1 + Double(row) * 0.3)
-			column += 1
-		}
-		return out
-	}
-
-	static func read(_ dir: String, _ shots: [Shot], _ boards: [Mood]) -> (root: String, sketches: [Sketch], strands: [(String, String)], laid: [String: CGPoint], captured: [String: [Capture]], hint: String, tied: [Int: Tie]) {
+	static func read(_ dir: String) -> (root: String, tied: [Int: Tie]) {
 		let first = String(decoding: git(dir, ["worktree", "list", "--porcelain"]).out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
 		let root = first.hasPrefix("worktree ") ? String(first.dropFirst(9)) : dir
-		let store = library()
-		let project = store?.rows("SELECT id FROM projects WHERE root = ?", [root]).first?.int(0)
-		var parts: [Sketch] = []
-		var ties: [(String, String)] = []
-		if let store, let project {
-			for row in store.rows("SELECT s.id, s.name, f.path, s.line, s.signature FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.kind = 'type' AND f.path LIKE '%.swift' AND s.signature LIKE '%View%'", [project]) where view(row.text(4)) {
-				parts.append(Sketch(id: "v:\(row.int(0))", kind: "component", label: row.text(1), path: row.text(2), line: row.int(3)))
-			}
-			let named = Dictionary(grouping: parts, by: \.label)
-			let held = Set(parts.map(\.id))
-			for row in store.rows("SELECT DISTINCT coalesce(c.container, c.name), cf.path, t.id FROM refs r JOIN symbols c ON c.id = r.caller_id JOIN files cf ON cf.id = c.file_id JOIN symbols t ON t.id = r.symbol_id WHERE cf.project_id = ? AND cf.path LIKE '%.swift' AND t.kind = 'type' AND t.signature LIKE '%View%'", [project]) {
-				let to = "v:\(row.int(2))"
-				let owners = named[row.text(0)] ?? []
-				if let from = owners.count == 1 ? owners.first : owners.first(where: { $0.path == row.text(1) }), from.id != to, held.contains(to) {
-					ties.append((from.id, to))
-				}
-			}
-			for row in store.rows("SELECT id, path FROM files WHERE project_id = ? AND (path LIKE '%.svelte' OR path LIKE '%.vue' OR path LIKE '%.tsx' OR path LIKE '%.jsx')", [project]) {
-				let file = (row.text(1) as NSString).lastPathComponent
-				let stem = (file as NSString).deletingPathExtension
-				let folder = ((row.text(1) as NSString).deletingLastPathComponent as NSString).lastPathComponent
-				parts.append(Sketch(id: "f:\(row.int(0))", kind: "component", label: stem.hasPrefix("+") || ["index", "page", "layout"].contains(stem.lowercased()) ? folder + "/" + stem : stem, path: row.text(1)))
-			}
-			let files = Set(parts.filter { $0.id.hasPrefix("f:") }.map(\.id))
-			for row in store.rows("SELECT from_id, to_id FROM file_links WHERE project_id = ? AND (refs > 0 OR imports > 0)", [project]) where row.int(0) != row.int(1) && files.contains("f:\(row.int(0))") && files.contains("f:\(row.int(1))") {
-				ties.append(("f:\(row.int(0))", "f:\(row.int(1))"))
-			}
-		}
-		var seen: Set<String> = []
-		ties = ties.filter { seen.insert($0.0 + ">" + $0.1).inserted }
-		if parts.count > 200 {
-			var degree: [String: Int] = [:]
-			for tie in ties {
-				degree[tie.0, default: 0] += 1
-				degree[tie.1, default: 0] += 1
-			}
-			let kept = Set(parts.sorted { (degree[$0.id] ?? 0, $1.id) > (degree[$1.id] ?? 0, $0.id) }.prefix(200).map(\.id))
-			parts = parts.filter { kept.contains($0.id) }
-			ties = ties.filter { kept.contains($0.0) && kept.contains($0.1) }
-		}
-		let into = Set(ties.map(\.1))
-		let out = Set(ties.map(\.0))
-		for (at, one) in parts.enumerated() where out.contains(one.id) && !into.contains(one.id) {
-			parts[at] = Sketch(id: one.id, kind: "screen", label: one.label, path: one.path, line: one.line)
-		}
-		let screened = Set(boards.filter { $0.kind == "screens" }.map(\.id))
-		let linked = Dictionary(((try? JSONSerialization.jsonObject(with: call(NSHomeDirectory() + "/.local/bin/slyed", ["design", "graph", "--json"], dir: root).out)) as? [[String: Any]] ?? []).map { ($0["screen"] as? String ?? "", $0) }, uniquingKeysWith: { first, _ in first })
-		var shown: [String: [Capture]] = [:]
-		if let project, let graph = Insight.graph() {
-			for row in graph.rows("SELECT source, target, path, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM edges WHERE project = $1::int AND source_kind = 'screen' AND rel = 'shows' AND target_kind = 'image' ORDER BY seq", [project]) {
-				shown[row.text(0), default: []].append(Capture(id: Int(row.text(1)) ?? 0, round: Int(row.text(2)) ?? 0, at: row.text(3)))
-			}
-		}
-		var captured: [String: [Capture]] = [:]
-		for (at, one) in parts.enumerated() {
-			let name = one.path + "#" + one.label
-			guard let tree = linked[name], let image = tree["image"] as? Int else { continue }
-			parts[at] = Sketch(id: one.id, kind: "screen", label: one.label, image: image, width: tree["width"] as? Int ?? 1, height: tree["height"] as? Int ?? 1, path: one.path, line: one.line, captures: tree["images"] as? Int ?? 0, revisions: tree["revisions"] as? Int ?? 0)
-			captured[one.id] = (shown[name] ?? []).sorted { $0.id > $1.id }
-		}
-		let tied = Set(shown.values.flatMap { $0.map(\.id) })
-		let unmatched = shots.filter { $0.page.isEmpty && screened.contains($0.board) && !tied.contains($0.id) }.sorted { $0.id < $1.id }.map { shot in
-			Sketch(id: "i:\(shot.id)", kind: "screen", label: (shot.name as NSString).deletingPathExtension, image: shot.id, width: shot.width, height: shot.height)
-		}
-		let ink = shots.filter { $0.page.isEmpty && !screened.contains($0.board) }.map { shot in
-			Sketch(id: "i:\(shot.id)", kind: "inspiration", label: (shot.name as NSString).deletingPathExtension, image: shot.id, width: shot.width, height: shot.height, group: boards.first { $0.id == shot.board }?.name ?? "")
-		}
-		let all = parts + unmatched + ink
-		let hint = project == nil && shots.isEmpty ? "Nothing to draw: slyed index builds the code index, slyed design shot <url|file.html> adds the first screenshot" : project == nil ? "No code index of this project: slyed index builds it" : shots.isEmpty ? "No screenshot: slyed design shot <url|file.html> captures a screen" : ""
+		let linked = (try? JSONSerialization.jsonObject(with: call(NSHomeDirectory() + "/.local/bin/slyed", ["design", "graph", "--json"], dir: root).out)) as? [[String: Any]] ?? []
 		var code: [Int: Tie] = [:]
-		for (screen, tree) in linked where !(tree["path"] as? String ?? "").isEmpty {
+		for tree in linked where !(tree["path"] as? String ?? "").isEmpty {
+			let screen = tree["screen"] as? String ?? ""
 			for image in tree["shows"] as? [Int] ?? [] {
 				code[image] = Tie(screen: screen, name: tree["name"] as? String ?? screen, path: tree["path"] as? String ?? "", line: tree["line"] as? Int ?? 0)
 			}
 		}
-		return (root, all, ties, lay(all, ties), captured, hint, code)
+		return (root, code)
 	}
 }
