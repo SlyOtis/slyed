@@ -46,6 +46,7 @@ final class Studio: ObservableObject {
 	@Published var tagging: Tagging?
 	@Published var against = 0
 	@Published var naming = ""
+	@Published var linking = false
 	@Published var marked: Set<String> = []
 	@Published var tasking = true
 	var edit: ([String]) -> Void = { _ in }
@@ -119,7 +120,8 @@ final class Studio: ObservableObject {
 
 	@discardableResult
 	func shut() -> Bool {
-		let held = writing != nil || boxing > 0 || tagging != nil || against > 0 || !naming.isEmpty
+		let held = writing != nil || boxing > 0 || tagging != nil || against > 0 || !naming.isEmpty || linking
+		linking = false
 		naming = ""
 		writing = nil
 		boxing = 0

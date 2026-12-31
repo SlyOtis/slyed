@@ -294,7 +294,7 @@ struct Flow: View {
 					if next != group.name { studio.change(["group", "rename", String(group.number), next]) }
 				}
 				.onExitCommand { studio.naming = "" }
-				.onAppear { typing = true }
+				.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
 				.offset(x: head.minX - 5, y: head.minY - 2)
 		} else if head.width >= 14 {
 			HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -412,7 +412,7 @@ struct Flow: View {
 					chosen = nil
 				}
 				.onExitCommand { chosen = nil }
-				.onAppear { typing = true }
+				.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
 			Icon(name: "checkmark", size: 10, tip: "Keep the label") {
 				studio.relabel(join.from, join.to, label)
 				chosen = nil
@@ -439,7 +439,7 @@ struct Flow: View {
 				.focused($typing)
 				.onSubmit { keep(shot) }
 				.onExitCommand { studio.naming = "" }
-				.onAppear { typing = true }
+				.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
 		} else if room >= 9, spot.width >= 24 {
 			let grouped = word != nil
 			let shown = said.name ? "" : spot.width >= 130 ? shot.name : grouped ? word ?? "" : Design.base(shot.name)
@@ -823,6 +823,8 @@ struct Flow: View {
 		.onChange(of: key) { _, _ in if lens.framed != key { fit(world) } }
 		.onChange(of: studio.folded) { _, _ in if !lens.moved { fit(world) } }
 		.onChange(of: lens.wanted) { _, _ in fit(world) }
+		.onChange(of: chosen) { _, now in studio.linking = now != nil }
+		.onChange(of: studio.linking) { _, on in if !on { chosen = nil } }
 	}
 
 	var body: some View {

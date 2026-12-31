@@ -59,7 +59,7 @@ struct Legend: View {
 				keep(next)
 			}
 			.onExitCommand { studio.naming = "" }
-			.onAppear { typing = true }
+			.onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } }
 	}
 
 	func search() {
