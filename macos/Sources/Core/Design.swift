@@ -159,10 +159,28 @@ public enum Design {
 		return FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path).absoluteString : nil
 	}
 
-	static func shot(_ store: Store, _ graph: GraphStore?, _ targets: [String], _ name: String, _ note: String, _ named: [String: String]) -> [(said: String, image: Int?)] {
-		guard let browser = browsers.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return [("design: no Chromium browser in /Applications, install Chrome, Edge, Brave or Chromium to capture pages", nil)] }
+	static var browser: String? {
+		browsers.first { FileManager.default.isExecutableFile(atPath: $0) }
+	}
+
+	static func screenshot(_ browser: String, _ link: String, _ size: (Int, Int)) -> Data? {
 		let folder = Base.cache + "/design"
 		try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+		let file = folder + "/shot-" + Memory.sha(link, 16) + ".png"
+		try? FileManager.default.removeItem(atPath: file)
+		Base.run(browser, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files", "--user-data-dir=" + folder + "/browser", "--window-size=\(size.0),\(size.1)", "--virtual-time-budget=8000", "--screenshot=" + file, link])
+		defer { try? FileManager.default.removeItem(atPath: file) }
+		return FileManager.default.contents(atPath: file)
+	}
+
+	static func portray(_ store: Store, _ image: Int, _ n: Int) {
+		guard let row = store.rows("SELECT i.page, i.width, i.height, p.id FROM design_pins p JOIN design_images i ON i.id = p.image_id WHERE p.image_id = ? AND p.n = ? AND p.picture IS NULL AND i.page != ''", [image, n]).first,
+			let browser, let data = screenshot(browser, row.text(0), (row.int(1), row.int(2))) else { return }
+		store.exec("UPDATE design_pins SET picture = ? WHERE id = ?", [data, row.int(3)])
+	}
+
+	static func shot(_ store: Store, _ graph: GraphStore?, _ targets: [String], _ name: String, _ note: String, _ named: [String: String]) -> [(said: String, image: Int?)] {
+		guard let browser else { return [("design: no Chromium browser in /Applications, install Chrome, Edge, Brave or Chromium to capture pages", nil)] }
 		let held = board(store, name)
 		let given = named["screen"].flatMap { $0.isEmpty ? nil : $0 }
 		let code = graph == nil ? [] : drawing(store, Tasks.project, Tasks.main).parts
@@ -172,12 +190,8 @@ public enum Design {
 				said.append(("design: could not read \(target)", nil))
 				continue
 			}
-			let file = folder + "/shot-" + Memory.sha(link, 16) + ".png"
-			try? FileManager.default.removeItem(atPath: file)
 			let size = (Int(named["width"] ?? "") ?? 1280, Int(named["height"] ?? "") ?? 800)
-			Base.run(browser, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files", "--user-data-dir=" + folder + "/browser", "--window-size=\(size.0),\(size.1)", "--virtual-time-budget=8000", "--screenshot=" + file, link])
-			defer { try? FileManager.default.removeItem(atPath: file) }
-			guard let data = FileManager.default.contents(atPath: file) else {
+			guard let data = screenshot(browser, link, size) else {
 				said.append(("design: \((browser as NSString).lastPathComponent) captured nothing of \(target)", nil))
 				continue
 			}
@@ -644,10 +658,10 @@ public enum Design {
 
 	static func dump(_ store: Store, _ graph: GraphStore? = nil) -> Json {
 		var pins: [Int: [Json]] = [:]
-		for pin in store.rows("SELECT p.id, p.image_id, p.n, p.x, p.y, p.w, p.h, p.text, p.status, p.round, p.tool, p.task, coalesce(t.status, '') FROM design_pins p JOIN design_images i ON i.id = p.image_id JOIN design_boards b ON b.id = i.board_id LEFT JOIN tasks t ON t.project_id = b.project_id AND t.id = p.task WHERE b.project_id = ? ORDER BY p.n", [Tasks.project]) {
+		for pin in store.rows("SELECT p.id, p.image_id, p.n, p.x, p.y, p.w, p.h, p.text, p.status, p.round, p.tool, p.task, coalesce(t.status, ''), CASE WHEN p.picture IS NULL THEN 0 ELSE 1 END FROM design_pins p JOIN design_images i ON i.id = p.image_id JOIN design_boards b ON b.id = i.board_id LEFT JOIN tasks t ON t.project_id = b.project_id AND t.id = p.task WHERE b.project_id = ? ORDER BY p.n", [Tasks.project]) {
 			let task = pin.int(11)
 			let made = task > 0 ? graph.flatMap { after($0, Tasks.project, pin.int(1), task) } : nil
-			pins[pin.int(1), default: []].append(["id": pin.int(0), "n": pin.int(2), "x": pin.real(3), "y": pin.real(4), "w": pin.real(5), "h": pin.real(6), "text": pin.text(7), "status": pin.text(8), "round": pin.int(9), "tool": pin.text(10), "task": task, "state": pin.text(12), "after": made ?? 0])
+			pins[pin.int(1), default: []].append(["id": pin.int(0), "n": pin.int(2), "x": pin.real(3), "y": pin.real(4), "w": pin.real(5), "h": pin.real(6), "text": pin.text(7), "status": pin.text(8), "round": pin.int(9), "tool": pin.text(10), "task": task, "state": pin.text(12), "after": made ?? 0, "pictured": pin.int(13) == 1])
 		}
 		let boards = store.rows("SELECT b.id, b.name, b.kind, b.round, (SELECT count(*) FROM design_images WHERE board_id = b.id) FROM design_boards b WHERE b.project_id = ? ORDER BY b.kind = 'screens', b.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "board", $0.text(1), "design") }.map { ["id": $0.int(0), "name": $0.text(1), "kind": $0.text(2), "round": $0.int(3), "images": $0.int(4)] as Json }
 		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.width, i.height, i.palette, i.note, i.round, i.at, i.small, coalesce(l.source, ''), coalesce(l.licence, ''), coalesce(l.author, ''), i.page, i.x, i.y, i.tags FROM design_images i JOIN design_boards b ON b.id = i.board_id LEFT JOIN design_ledger l ON l.image_id = i.id WHERE b.project_id = ? ORDER BY i.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }.map { row -> Json in
@@ -1291,7 +1305,9 @@ public enum Design {
 		case "pin":
 			guard let id = words.first.flatMap({ Int($0) }), store.rows("SELECT 1 FROM design_images WHERE id = ? AND board_id IN (SELECT id FROM design_boards WHERE project_id = ?)", [id, Tasks.project]).first != nil, let text = named["text"], !text.isEmpty else { return Base.fail(usage, 2) }
 			let at = { (key: String) in min(1, max(0, Double(named[key] ?? "") ?? 0)) }
-			Base.say("design: finding \(pinned(store, id, text, "present", [at("x"), at("y"), at("w"), at("h")])) on image \(id)")
+			let n = pinned(store, id, text, "present", [at("x"), at("y"), at("w"), at("h")])
+			portray(store, id, n)
+			Base.say("design: finding \(n) on image \(id)")
 			return 0
 		case "finding":
 			if words.first == "import" {

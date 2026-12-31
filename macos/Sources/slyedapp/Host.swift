@@ -2400,9 +2400,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	}
 
 	func changed(_ view: String, _ root: String, _ count: Int = 1) {
-		let here = view == "design" ? designed : top.isEmpty ? model.root : top
+		let here = view == "design" || view == "tasks" ? designed : top.isEmpty ? model.root : top
 		guard root.isEmpty || here.isEmpty || root == here || here.hasPrefix(root + "/") else { return }
-		if model.screen == view {
+		if view == "tasks" {
+			if model.screen == "design", model.studio.shots.contains(where: { $0.pins.contains { $0.task > 0 } }) { loadDesign() }
+		} else if model.screen == view {
 			loadScreen(view)
 		} else {
 			model.unseen[view, default: 0] += count
@@ -2510,7 +2512,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				let id = one["id"] as? Int ?? 0
 				let pins = (one["pins"] as? [[String: Any]] ?? []).map { pin in
 					Pin(id: pin["id"] as? Int ?? 0, image: id, n: pin["n"] as? Int ?? 0, frame: CGRect(x: (pin["x"] as? NSNumber)?.doubleValue ?? 0, y: (pin["y"] as? NSNumber)?.doubleValue ?? 0, width: (pin["w"] as? NSNumber)?.doubleValue ?? 0, height: (pin["h"] as? NSNumber)?.doubleValue ?? 0),
-						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0, state: pin["state"] as? String ?? "", after: pin["after"] as? Int ?? 0)
+						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0, state: pin["state"] as? String ?? "", after: pin["after"] as? Int ?? 0, pictured: pin["pictured"] as? Bool ?? false)
 				}
 				return Shot(id: id, board: one["board"] as? Int ?? 0, name: one["name"] as? String ?? "", source: one["source"] as? String ?? "", width: one["width"] as? Int ?? 1, height: one["height"] as? Int ?? 1,
 					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } }, tags: one["tags"] as? [String] ?? [])
@@ -2803,10 +2805,17 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			return
 		}
 		let tool = drawn == nil || writing != nil ? "box" : studio.tool
+		if writing != nil { win.makeFirstResponder(nil) }
 		model.pulse.draft = ""
 		studio.region = nil
 		studio.writing = nil
-		design([ai ? "comment" : "pin", String(image)] + (ai ? ["--tool", tool] : []) + ["--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { _ in self.loadDesign() }
+		design([ai ? "comment" : "pin", String(image)] + (ai ? ["--tool", tool] : []) + ["--x", String(format: "%.4f", region.minX), "--y", String(format: "%.4f", region.minY), "--w", String(format: "%.4f", region.width), "--h", String(format: "%.4f", region.height), "--text", text]) { saved in
+			if saved, studio.writing == nil || studio.writing == writing, ["", text].contains(self.model.pulse.draft.trimmingCharacters(in: .whitespacesAndNewlines)) {
+				self.model.pulse.draft = ""
+				studio.writing = nil
+			}
+			self.loadDesign()
+		}
 	}
 
 	func designKey(_ event: NSEvent) -> Bool {

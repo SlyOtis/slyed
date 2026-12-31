@@ -1479,6 +1479,9 @@ public final class Store {
 		ALTER TABLE design_images ADD COLUMN tags TEXT NOT NULL DEFAULT '';
 		ALTER TABLE design_images ADD COLUMN heading_tags TEXT NOT NULL DEFAULT '';
 		ALTER TABLE design_flows ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+		""",
+		"""
+		ALTER TABLE design_pins ADD COLUMN picture BLOB;
 		"""
 	]
 
@@ -2749,6 +2752,9 @@ public final class Store {
 		ALTER TABLE design_images ADD COLUMN tags text NOT NULL DEFAULT '';
 		ALTER TABLE design_images ADD COLUMN heading_tags text NOT NULL DEFAULT '';
 		ALTER TABLE design_flows ADD COLUMN tags text NOT NULL DEFAULT ''
+		""",
+		"""
+		ALTER TABLE design_pins ADD COLUMN picture bytea
 		"""
 	]
 

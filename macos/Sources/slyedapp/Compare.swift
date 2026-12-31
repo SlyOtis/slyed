@@ -14,8 +14,10 @@ struct Compare: View {
 				let wide = min(box.size.width, box.size.height * ratio)
 				let tall = wide / ratio
 				ZStack(alignment: .topLeading) {
-					if shot?.page.isEmpty == false {
-						Text("A live page holds no picture of how it looked when it was commented").font(.system(size: 11)).foregroundStyle(Ink.dim).multilineTextAlignment(.center).padding(8)
+					if let marked, marked.pictured {
+						Plate(db: studio.store, id: marked.id, full: true, pin: true).frame(width: wide, height: tall)
+					} else if shot?.page.isEmpty == false {
+						Text("No picture of the page was kept for this comment").font(.system(size: 11)).foregroundStyle(Ink.dim).multilineTextAlignment(.center).padding(8)
 							.frame(width: wide, height: tall).background(Ink.well)
 					} else {
 						Plate(db: studio.store, id: image, full: true).frame(width: wide, height: tall)

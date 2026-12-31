@@ -49,12 +49,16 @@ extension Design {
 		let root = Base.absolute(folder)
 		var images: [Json] = []
 		var pages: [Json] = []
+		var headed: [Json] = []
+		var keys: Set<Int> = []
 		func put(_ path: String, _ data: Data) -> Bool {
 			let file = root + "/" + path
 			try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
 			return FileManager.default.createFile(atPath: file, contents: data)
 		}
-		for row in store.rows("SELECT id, name, note, width, height, page, tags FROM design_images WHERE board_id = ? ORDER BY id", [held]) {
+		for row in store.rows("SELECT id, name, note, width, height, page, tags, heading, heading_tags FROM design_images WHERE board_id = ? ORDER BY id", [held]) {
+			keys.insert(row.int(0))
+			if !row.text(7).isEmpty || !row.text(8).isEmpty { headed.append(["on": String(row.int(0)), "name": row.text(7), "tags": listed(row.text(8))]) }
 			var one: Json = ["key": String(row.int(0)), "name": row.text(1), "note": row.text(2)]
 			if !row.text(6).isEmpty { one["tags"] = listed(row.text(6)) }
 			let link = row.text(5)
@@ -83,7 +87,10 @@ extension Design {
 		let pins = store.rows("SELECT p.image_id, p.n, p.x, p.y, p.w, p.h, p.text, p.status, p.tool, p.task FROM design_pins p JOIN design_images i ON i.id = p.image_id WHERE i.board_id = ? ORDER BY p.n", [held]).map {
 			["on": String($0.int(0)), "n": $0.int(1), "x": $0.real(2), "y": $0.real(3), "w": $0.real(4), "h": $0.real(5), "text": $0.text(6), "status": $0.text(7), "tool": $0.text(8), "task": $0.int(9)] as Json
 		}
-		let made: Json = ["board": name, "images": images, "pages": pages, "links": joined, "pins": pins]
+		let routes = store.rows("SELECT name, screens, tags FROM design_flows WHERE board_id = ? ORDER BY id", [held]).map {
+			["name": $0.text(0), "steps": ids($0.text(1)).filter(keys.contains).map(String.init), "tags": listed($0.text(2))] as Json
+		}
+		let made: Json = ["board": name, "images": images, "pages": pages, "links": joined, "pins": pins, "groups": headed, "flows": routes]
 		guard put("board.json", Data(Base.text(made, pretty: true).utf8)) else { return Base.fail("design: could not write \(root)/board.json") }
 		Base.say("design: board \(name) exported to \(root), \(images.count) images, \(pages.count) pages, \(joined.count) links, \(pins.count) pins")
 		return 0
@@ -100,6 +107,8 @@ extension Design {
 		let pages = made["pages"] as? [Json] ?? []
 		let joined = made["links"] as? [Json] ?? []
 		let pins = made["pins"] as? [Json] ?? []
+		let headed = made["groups"] as? [Json] ?? []
+		let routes = made["flows"] as? [Json] ?? []
 		func key(_ one: Json) -> String { one["key"] as? String ?? one["name"] as? String ?? "" }
 		let keys = (images + pages).map(key)
 		var refused: [String] = []
@@ -127,6 +136,12 @@ extension Design {
 		for one in pins where !keys.contains(one["on"] as? String ?? "") || (one["text"] as? String ?? "").isEmpty {
 			refused.append("a pin takes text and a key in on")
 		}
+		for one in headed where !keys.contains(one["on"] as? String ?? "") {
+			refused.append("a group takes a key in on")
+		}
+		for one in routes where (one["name"] as? String ?? "").isEmpty || !(one["steps"] as? [String] ?? [""]).allSatisfy(keys.contains) {
+			refused.append("a flow takes a name and keys in steps")
+		}
 		guard refused.isEmpty else { return Base.fail("design: \(manifest) refused, " + refused.joined(separator: "; ")) }
 		let home = (store.path as NSString).deletingLastPathComponent + "/design/" + Memory.sha(folder + "#" + name, 16)
 		for file in FileManager.default.enumerator(atPath: folder + "/pages")?.compactMap({ $0 as? String }) ?? [] {
@@ -137,7 +152,8 @@ extension Design {
 		}
 		let fresh = store.rows("SELECT 1 FROM design_boards WHERE project_id = ? AND name = ?", [Tasks.project, name]).isEmpty
 		let onto = board(store, name)
-		if fresh, !joined.isEmpty || !pages.isEmpty { store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [screens, onto.id]) }
+		if fresh, !joined.isEmpty || !pages.isEmpty || !headed.isEmpty || !routes.isEmpty { store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [screens, onto.id]) }
+		let before = fresh || routes.isEmpty ? nil : chart(store, onto.id)
 		var ids: [String: Int] = [:]
 		var seen: Set<Data> = []
 		for (one, found) in zip(images, held) {
@@ -158,6 +174,23 @@ extension Design {
 		}
 		for one in joined {
 			guard let from = ids[one["from"] as? String ?? ""], let to = ids[one["to"] as? String ?? ""], link(store, from, to, one["label"] as? String ?? "", false) == 0 else { return 1 }
+		}
+		for one in headed {
+			guard let image = ids[one["on"] as? String ?? ""] else { continue }
+			store.exec("UPDATE design_images SET heading = ?, heading_tags = ? WHERE id = ?", [one["name"] as? String ?? "", (one["tags"] as? [String] ?? []).joined(separator: ","), image])
+		}
+		if !routes.isEmpty {
+			store.transaction {
+				if let before { settle(store, onto.id, before) }
+				let had = Set(store.rows("SELECT name, screens FROM design_flows WHERE board_id = ?", [onto.id]).map { $0.text(0) + "\t" + $0.text(1) })
+				for one in routes {
+					let title = one["name"] as? String ?? ""
+					let steps = (one["steps"] as? [String] ?? []).compactMap { ids[$0] }
+					let screens = steps.map(String.init).joined(separator: ",")
+					if !had.contains(title + "\t" + screens) { put(store, onto.id, title, steps) }
+					store.exec("UPDATE design_flows SET tags = ? WHERE board_id = ? AND name = ? AND screens = ?", [(one["tags"] as? [String] ?? []).joined(separator: ","), onto.id, title, screens])
+				}
+			}
 		}
 		for one in pins {
 			guard let image = ids[one["on"] as? String ?? ""] else { continue }
@@ -183,6 +216,7 @@ extension Design {
 			Base.say("design: finding \(pin.int(1)) on image \(image) is task \(pin.int(2)) already")
 			return 0
 		}
+		portray(store, image, pin.int(1))
 		let page = shot.text(2)
 		let screen = graph.flatMap { shows($0, Tasks.project).last { $0.image == image }?.screen }
 		let pixels = [box[0] * Double(shot.int(4)), box[1] * Double(shot.int(5)), box[2] * Double(shot.int(4)), box[3] * Double(shot.int(5))].map { String(Int($0.rounded())) }

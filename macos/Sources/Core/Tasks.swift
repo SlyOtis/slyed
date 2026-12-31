@@ -238,6 +238,7 @@ extension Tasks {
 		let revision = revise(task, key, was, value)
 		if watched.contains(key) { changed(file, revision, key + " is now " + String(value.prefix(160))) }
 		if key == "status" {
+			Base.notify("tasks", main)
 			settle(file)
 			if value == "done" {
 				ProcessReview.closed(file)

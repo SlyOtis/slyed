@@ -24,7 +24,6 @@ struct Legend: View {
 	let selected: Int
 	let show: ([Int], Int) -> Void
 	let link: (Design.Hop) -> Void
-	@State private var renaming = ""
 	@State private var title = ""
 	@FocusState private var typing: Bool
 	@FocusState private var searching: Bool
@@ -56,10 +55,10 @@ struct Legend: View {
 			.focused($typing)
 			.onSubmit {
 				let next = title.trimmingCharacters(in: .whitespacesAndNewlines)
-				renaming = ""
+				studio.naming = ""
 				keep(next)
 			}
-			.onExitCommand { renaming = "" }
+			.onExitCommand { studio.naming = "" }
 			.onAppear { typing = true }
 	}
 
@@ -70,7 +69,7 @@ struct Legend: View {
 
 	func rename(_ key: String, _ name: String) {
 		title = name
-		renaming = key
+		studio.naming = key
 	}
 
 	@ViewBuilder func tagger(_ on: Tagging) -> some View {
@@ -85,7 +84,7 @@ struct Legend: View {
 				number("\(flow.number)")
 				RoundedRectangle(cornerRadius: Ink.chip).fill(Legend.tone(flow.number)).frame(width: 9, height: 9)
 				VStack(alignment: .leading, spacing: 0) {
-					if renaming == "flow \(flow.number)" {
+					if studio.naming == "flow \(flow.number)" {
 						field { if !$0.isEmpty, $0 != flow.name { studio.change(["flow", "rename", String(flow.number), $0]) } }
 					} else {
 						Text(flow.name).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1)
@@ -123,7 +122,7 @@ struct Legend: View {
 		row(group.screens.contains(selected), "Centre on group \(group.number); double click renames it", { show(group.screens, group.host) }) {
 			HStack(spacing: 6) {
 				number("\(group.number)")
-				if renaming == "group \(group.number)" {
+				if studio.naming == "group \(group.number)" {
 					field { if $0 != group.name { studio.change(["group", "rename", String(group.number), $0]) } }
 				} else {
 					Text(group.name).font(.system(size: 12)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
@@ -188,17 +187,17 @@ struct Legend: View {
 
 	@ViewBuilder var listed: some View {
 		if Design.matcher(studio.query) == nil {
+			let tags = Design.tags(chart)
+			if !tags.isEmpty {
+				head("Tags \(tags.count)")
+				ForEach(tags, id: \.name) { tagRow($0) }
+			}
 			head("Flows \(chart.flows.count)")
 			ForEach(chart.flows, id: \.number) { flowRow($0) }
 			if !chart.rest.isEmpty { restRow(chart.rest.count) }
 			if !chart.groups.isEmpty {
 				head("Groups \(chart.groups.count)")
 				ForEach(chart.groups, id: \.number) { groupRow($0) }
-			}
-			let tags = Design.tags(chart)
-			if !tags.isEmpty {
-				head("Tags \(tags.count)")
-				ForEach(tags, id: \.name) { tagRow($0) }
 			}
 		} else {
 			let found = studio.found(chart)

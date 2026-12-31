@@ -13,6 +13,7 @@ struct Pin: Identifiable, Equatable {
 	let task: Int
 	var state = ""
 	var after = 0
+	var pictured = false
 
 	var whole: Bool {
 		frame.width <= 0 || frame.height <= 0 || frame.minX <= 0.001 && frame.minY <= 0.001 && frame.width >= 0.999 && frame.height >= 0.999

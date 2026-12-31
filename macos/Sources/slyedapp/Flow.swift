@@ -14,11 +14,9 @@ struct Flow: View {
 	@State private var wire: (from: Int, to: CGPoint)?
 	@State private var chosen: Join?
 	@State private var label = ""
-	@State private var renaming = 0
 	@State private var title = ""
 	@State private var wheel: Any?
 	@State private var reading = false
-	@State private var heading = 0
 	@State private var drawing: CGRect?
 	@State private var tall: CGFloat = 120
 	@FocusState private var typing: Bool
@@ -139,7 +137,7 @@ struct Flow: View {
 		}
 		studio.at = studio.shown.firstIndex { $0.id == picked } ?? -1
 		chosen = nil
-		renaming = 0
+		studio.unname("screen ")
 		let spots = ids.compactMap { made.world[$0] }
 		guard !spots.isEmpty, lens.stage.width > 0 else { return }
 		lens.centre(bounds(spots), side)
@@ -159,7 +157,7 @@ struct Flow: View {
 	func select(_ shot: Shot) {
 		studio.at = studio.shown.firstIndex { $0.id == shot.id } ?? -1
 		chosen = nil
-		if renaming != shot.id { renaming = 0 }
+		if studio.naming != "screen \(shot.id)" { studio.unname("screen ") }
 		if studio.boxing != shot.id { studio.boxing = 0 }
 	}
 
@@ -197,12 +195,12 @@ struct Flow: View {
 	func rename(_ shot: Shot) {
 		select(shot)
 		title = shot.name
-		renaming = shot.id
+		studio.naming = "screen \(shot.id)"
 	}
 
 	func keep(_ shot: Shot) {
 		let next = title.trimmingCharacters(in: .whitespacesAndNewlines)
-		renaming = 0
+		studio.naming = ""
 		if !next.isEmpty, next != shot.name { studio.rename(shot.id, next) }
 	}
 
@@ -217,7 +215,7 @@ struct Flow: View {
 
 	func lip(_ shot: Shot, _ spot: CGRect, _ said: Said) -> CGFloat {
 		let room = Atlas.head * lens.unit
-		if renaming == shot.id { return max(24, min(room, 34)) }
+		if studio.naming == "screen \(shot.id)" { return max(24, min(room, 34)) }
 		guard room >= 9, spot.width >= 24 else { return 0 }
 		if said.name, said.tie || studio.tied[shot.id] == nil || spot.width < (room >= 28 ? 60 : 190) { return 0 }
 		return max(11, min(room, 34))
@@ -286,16 +284,16 @@ struct Flow: View {
 		let head = tile.head
 		let size = min(13, max(9, head.height * 0.65))
 		let states = group.screens.count - 1
-		if heading == group.number {
+		if studio.naming == "head \(group.number)" {
 			TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 12)).frame(width: max(170, head.width - 2))
 				.padding(.horizontal, 5).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.lift))
 				.focused($typing)
 				.onSubmit {
 					let next = title.trimmingCharacters(in: .whitespacesAndNewlines)
-					heading = 0
+					studio.naming = ""
 					if next != group.name { studio.change(["group", "rename", String(group.number), next]) }
 				}
-				.onExitCommand { heading = 0 }
+				.onExitCommand { studio.naming = "" }
 				.onAppear { typing = true }
 				.offset(x: head.minX - 5, y: head.minY - 2)
 		} else if head.width >= 14 {
@@ -321,7 +319,7 @@ struct Flow: View {
 			.cursor(tile.family.contains { held.contains($0) } ? .closedHand : .pointingHand)
 			.onTapGesture(count: 2) {
 				title = group.name
-				heading = group.number
+				studio.naming = "head \(group.number)"
 			}
 			.onTapGesture {
 				if let shot = studio.shown.first(where: { $0.id == group.host }) { select(shot) }
@@ -331,7 +329,7 @@ struct Flow: View {
 			.contextMenu {
 				Button("Rename") {
 					title = group.name
-					heading = group.number
+					studio.naming = "head \(group.number)"
 				}
 				Button("Tags…") { label(Tagging(kind: .group, id: group.number)) }
 				Button("Lay Out Again") { tile.family.forEach { studio.place($0, nil) } }
@@ -435,12 +433,12 @@ struct Flow: View {
 	@ViewBuilder func caption(_ shot: Shot, _ spot: CGRect, _ word: String?, _ said: Said) -> some View {
 		let room = Atlas.head * lens.unit
 		let size = min(11, max(8, room * 0.65))
-		if renaming == shot.id {
+		if studio.naming == "screen \(shot.id)" {
 			TextField("name", text: $title).textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 11)).frame(width: max(170, spot.width))
 				.padding(.horizontal, 5).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: Ink.chip).fill(Ink.lift))
 				.focused($typing)
 				.onSubmit { keep(shot) }
-				.onExitCommand { renaming = 0 }
+				.onExitCommand { studio.naming = "" }
 				.onAppear { typing = true }
 		} else if room >= 9, spot.width >= 24 {
 			let grouped = word != nil
@@ -542,7 +540,7 @@ struct Flow: View {
 		let numbered = badges(shot.id, lit)
 		return VStack(alignment: .leading, spacing: 0) {
 			if head > 0 {
-				caption(shot, spot, word, said).frame(width: renaming == shot.id ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
+				caption(shot, spot, word, said).frame(width: studio.naming == "screen \(shot.id)" ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
 			}
 			picture(shot, spot)
 				.overlay(Rectangle().strokeBorder(current || pointed ? Ink.accent : Ink.line, lineWidth: current ? 2 : 1))
@@ -755,8 +753,7 @@ struct Flow: View {
 				.onTapGesture {
 					studio.at = -1
 					chosen = nil
-					renaming = 0
-					heading = 0
+					studio.unname("screen ", "head ")
 					studio.boxing = 0
 				}
 			frames(tiles)
@@ -787,7 +784,7 @@ struct Flow: View {
 					chip(mark.join, mark.at, lit.contains { $0.join == mark.join }, look(mark.join), made.tints[mark.join] != nil)
 				}
 			}
-			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held.isEmpty, wire == nil, renaming == 0, chosen == nil, studio.writing == nil, studio.tagging == nil {
+			if let shot = shots.first(where: { $0.id == selected }), let spot = spots[shot.id], held.isEmpty, wire == nil, !studio.naming.hasPrefix("screen "), chosen == nil, studio.writing == nil, studio.tagging == nil {
 				bar(shot, spot)
 			}
 			if let chosen, let line = lines.first(where: { $0.join == chosen }) {

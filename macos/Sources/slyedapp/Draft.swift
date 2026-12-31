@@ -14,7 +14,7 @@ struct Draft: View {
 			.padding(.horizontal, 4).padding(.top, 4)
 			.frame(maxHeight: deep > 0 ? .infinity : nil, alignment: .topLeading)
 			.focused($typing)
-			.onAppear { if now { typing = true } }
+			.onAppear { if now { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true } } }
 			.onKeyPress(keys: [.return]) { press in
 				guard press.modifiers.isEmpty else { return .ignored }
 				NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)

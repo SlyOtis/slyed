@@ -45,6 +45,7 @@ final class Studio: ObservableObject {
 	@Published var boxing = 0
 	@Published var tagging: Tagging?
 	@Published var against = 0
+	@Published var naming = ""
 	@Published var marked: Set<String> = []
 	@Published var tasking = true
 	var edit: ([String]) -> Void = { _ in }
@@ -118,12 +119,17 @@ final class Studio: ObservableObject {
 
 	@discardableResult
 	func shut() -> Bool {
-		let held = writing != nil || boxing > 0 || tagging != nil || against > 0
+		let held = writing != nil || boxing > 0 || tagging != nil || against > 0 || !naming.isEmpty
+		naming = ""
 		writing = nil
 		boxing = 0
 		tagging = nil
 		against = 0
 		return held
+	}
+
+	func unname(_ kinds: String...) {
+		if kinds.contains(where: naming.hasPrefix) { naming = "" }
 	}
 
 	func widen() {

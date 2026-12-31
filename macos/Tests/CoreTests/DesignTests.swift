@@ -520,9 +520,28 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		#expect(tagged.code == 0 && tagged.out.contains("\"tag\":\"flag\"") && tagged.out.contains("\"tag\":\"todo\""), "\(tagged)")
 		let whole = x.slybar(["design", "--json"])
 		#expect(whole.out.contains("\"tags\":[\"flag\"]") && whole.out.contains("\"tasks\":"), "\(whole)")
+		try #require(x.must(["design", "tag", "add", "blocker", "--group", "1"]) != nil)
+		try #require(x.must(["design", "flow", "add", "Back", "2", "1"]) != nil)
+		try #require(x.must(["design", "tag", "add", "later", "--flow", "Back"]) != nil)
 		try #require(x.must(["design", "export", "screens", x.root + "/out"]) != nil)
 		try #require(x.must(["design", "import", x.root + "/out", "--board", "copy"]) != nil)
 		#expect(x.slybar(["design", "tag", "--board", "copy", "--json"]).out.contains("\"tag\":\"flag\""))
+		let groups = x.slybar(["design", "group", "--board", "copy", "--json"]).out
+		#expect(groups.contains("\"name\":\"Door\"") && groups.contains("\"tags\":[\"blocker\"]"), "\(groups)")
+		let flows = x.slybar(["design", "flow", "--board", "copy", "--json"]).out
+		#expect(flows.contains("\"stored\":true") && flows.contains("\"name\":\"Sign in\"") && flows.contains("\"tags\":[\"todo\"]"), "\(flows)")
+		#expect(flows.contains("\"name\":\"Back\"") && flows.contains("\"steps\":[4,3]") && flows.contains("\"tags\":[\"later\"]"), "\(flows)")
+		try #require(x.must(["design", "import", x.root + "/out", "--board", "copy"]) != nil)
+		let again = x.slybar(["design", "flow", "--board", "copy", "--json"]).out
+		#expect(again.components(separatedBy: "\"number\":").count == flows.components(separatedBy: "\"number\":").count, "\(again)")
+
+		let old = x.root + "/old"
+		try FileManager.default.createDirectory(atPath: old, withIntermediateDirectories: true)
+		try "{\"board\":\"old\",\"pages\":[{\"key\":\"a\",\"url\":\"https://app.test/a\"},{\"key\":\"b\",\"url\":\"https://app.test/b\"}],\"links\":[{\"from\":\"a\",\"to\":\"b\",\"label\":\"Next\"}]}".write(toFile: old + "/board.json", atomically: true, encoding: .utf8)
+		let read = x.slybar(["design", "import", old])
+		#expect(read.code == 0, "\(read)")
+		let derived = x.slybar(["design", "flow", "--board", "old", "--json"]).out
+		#expect(derived.contains("\"stored\":false") && derived.contains("\"name\":\"Next\""), "\(derived)")
 	}
 
 	@Test func theDesignIsImportedOnceAsScreensComponentsImagesAndFindings() throws {
