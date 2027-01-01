@@ -104,17 +104,37 @@ struct Flow: View {
 
 	func settled(_ shots: [Shot], _ sheet: Atlas.Sheet) -> [Int: CGRect] {
 		let named = Dictionary(shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		var out: [Int: CGRect] = [:]
-		for family in sheet.families {
+		func bounds(_ spots: [CGRect]) -> CGRect? {
+			spots.dropFirst().reduce(spots.first) { $0?.union($1) }
+		}
+		func laid(_ family: [Int]) -> [Int: CGRect] {
+			Dictionary(family.compactMap { id in sheet.spots[id].map { (id, $0) } }, uniquingKeysWith: { first, _ in first })
+		}
+		func placed(_ family: [Int]) -> [Int: CGRect] {
 			var shift = CGSize.zero
 			if let host = family.first, let place = named[host]?.place, let spot = sheet.spots[host] {
 				shift = CGSize(width: place.x - spot.minX, height: place.y - spot.minY)
 			}
+			var spots: [Int: CGRect] = [:]
 			for id in family {
 				guard let shot = named[id], var spot = sheet.spots[id] else { continue }
 				if let place = shot.place { spot.origin = place } else { spot = spot.offsetBy(dx: shift.width, dy: shift.height) }
-				out[id] = spot
+				spots[id] = spot
 			}
+			return spots
+		}
+		let moved = sheet.families.map { family in family.contains { named[$0]?.place != nil } }
+		var out: [Int: CGRect] = [:]
+		var taken: [CGRect] = []
+		for (at, family) in sheet.families.enumerated() {
+			var spots = laid(family)
+			if moved[at] {
+				let wanted = placed(family)
+				let ahead = sheet.families.indices.filter { $0 > at && !moved[$0] }.compactMap { bounds(Array(laid(sheet.families[$0]).values)) }
+				if let area = bounds(Array(wanted.values)), !(taken + ahead).contains(where: { $0.intersects(area) }) { spots = wanted }
+			}
+			if let area = bounds(Array(spots.values)) { taken.append(area) }
+			out.merge(spots) { _, new in new }
 		}
 		return out
 	}
@@ -384,14 +404,14 @@ struct Flow: View {
 
 	func places(_ curves: [(join: Join, curve: Atlas.Curve)], _ screens: [CGRect]) -> [(join: Join, at: CGPoint)] {
 		var taken: [CGRect] = []
-		return curves.map { one in
+		return curves.compactMap { one -> (join: Join, at: CGPoint)? in
 			let size = CGSize(width: one.join.label.isEmpty ? 16 : CGFloat(one.join.label.count) * lettering * 0.6 + 10, height: lettering + 5)
 			func box(_ t: CGFloat) -> CGRect {
 				let at = one.curve.point(t)
 				return CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height)
 			}
-			let steps: [CGFloat] = [0.5, 0.62, 0.38, 0.74, 0.26, 0.86, 0.14]
-			let free = steps.first { t in !screens.contains { $0.intersects(box(t)) } && !taken.contains { $0.intersects(box(t)) } } ?? steps.first { t in !taken.contains { $0.intersects(box(t)) } } ?? 0.5
+			let steps: [CGFloat] = [0.5, 0.58, 0.42, 0.66, 0.34, 0.74, 0.26, 0.82, 0.18, 0.9, 0.1]
+			guard let free = steps.first(where: { t in !screens.contains { $0.intersects(box(t)) } && !taken.contains { $0.intersects(box(t)) } }) else { return nil }
 			taken.append(box(free))
 			return (one.join, one.curve.point(free))
 		}
@@ -596,12 +616,21 @@ struct Flow: View {
 		let numbered = badges(shot.id, lit)
 		return VStack(alignment: .leading, spacing: 0) {
 			if head > 0 {
-				caption(shot, spot, word, said).frame(width: studio.naming == "screen \(shot.id)" ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
+				HStack(spacing: 3) {
+					if !numbered.isEmpty, studio.naming != "screen \(shot.id)" {
+						ForEach(numbered.prefix(max(1, Int(spot.width / 40))), id: \.flow) { badge in
+							Text(badge.text).font(.system(size: min(10, max(8, head * 0.55)), weight: .bold)).monospacedDigit().foregroundStyle(Ink.slab)
+								.padding(.horizontal, 3).background(Capsule().fill(Legend.tone(badge.flow))).fixedSize()
+						}
+					}
+					caption(shot, spot, word, said)
+				}
+				.frame(width: studio.naming == "screen \(shot.id)" ? max(180, spot.width) : spot.width, height: head, alignment: .leading)
 			}
 			picture(shot, spot)
 				.overlay(Rectangle().strokeBorder(current || pointed ? Ink.accent : Ink.line, lineWidth: current ? 2 : 1))
 				.overlay(alignment: .topLeading) {
-					if !numbered.isEmpty, spot.width >= 16 {
+					if head == 0, !numbered.isEmpty, spot.width >= 16 {
 						HStack(spacing: 2) {
 							ForEach(numbered.prefix(max(1, Int(spot.width / 26))), id: \.flow) { badge in
 								Text(badge.text).font(.system(size: min(11, max(8, spot.width * 0.11)), weight: .bold)).monospacedDigit().foregroundStyle(Ink.slab)
