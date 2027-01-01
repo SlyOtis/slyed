@@ -1,12 +1,17 @@
 import AppKit
 import SwiftUI
+import Observation
 
 enum Ink {
 	static let fg = Color.white.opacity(0.92)
 	static let dim = Color.white.opacity(0.62)
 	static let line = Color.white.opacity(0.11)
 	static let hover = Color.white.opacity(0.1)
-	static var accent = Color(red: 0.706, green: 0.388, blue: 0.184)
+	// Read through the observed tint, so every view that draws in the accent is drawn again when the setting changes it.
+	static var accent: Color {
+		get { Tint.shared.accent }
+		set { Tint.shared.accent = newValue }
+	}
 	static let pane = Color.black.opacity(0.28)
 	static let tile = Color.white.opacity(0.055)
 	static let well = Color.white.opacity(0.08)
@@ -24,4 +29,9 @@ enum Ink {
 	static let group: CGFloat = 8
 	static let card: CGFloat = 10
 	static let float: CGFloat = 14
+}
+
+@Observable final class Tint {
+	static let shared = Tint()
+	var accent = Color(red: 0.706, green: 0.388, blue: 0.184)
 }

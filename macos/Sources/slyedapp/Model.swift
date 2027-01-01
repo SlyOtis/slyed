@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
+import Observation
 
-final class Model: ObservableObject {
-	@Published var root = "" {
+@Observable final class Model {
+	var root = "" {
 		didSet {
 			lay(false)
 			if !stepping, oldValue != root, !oldValue.isEmpty {
@@ -14,16 +15,16 @@ final class Model: ObservableObject {
 	var turned: (String) -> Void = { _ in }
 	var back: () -> Void = {}
 	var forward: () -> Void = {}
-	@Published var hidden: Set<String> = []
-	@Published var earlier = false
-	@Published var later = false
+	var hidden: Set<String> = []
+	var earlier = false
+	var later = false
 
 	func label(_ path: String) -> String {
 		path == NSHomeDirectory() ? "~" : path == "/" ? "/" : (path as NSString).lastPathComponent
 	}
-	@Published var roots: [String] = UserDefaults.standard.stringArray(forKey: "roots") ?? []
+	var roots: [String] = UserDefaults.standard.stringArray(forKey: "roots") ?? []
 
-	@Published var icons: [String: NSImage] = [:]
+	var icons: [String: NSImage] = [:]
 	var sought: Set<String> = []
 
 	func icon(_ folder: String) -> NSImage? {
@@ -75,22 +76,22 @@ final class Model: ObservableObject {
 		roots.removeAll { $0 == path }
 		UserDefaults.standard.set(roots, forKey: "roots")
 	}
-	@Published var file = "" {
+	var file = "" {
 		didSet {
 			if file != oldValue, !file.isEmpty {
 				selected = file
 			}
 		}
 	}
-	@Published var selected = ""
+	var selected = ""
 	var treed = false
 	var lifted = ""
-	@Published var beside = ""
+	var beside = ""
 	var side: (String) -> Void = { _ in }
 	var unside: () -> Void = {}
 	var renew: (String) -> Void = { _ in }
 	var reset: (String) -> Void = { _ in }
-	@Published var open: Set<String> = [] {
+	var open: Set<String> = [] {
 		didSet { lay(true) }
 	}
 	var kids: [String: [(String, Bool)]] = [:] {
@@ -100,12 +101,12 @@ final class Model: ObservableObject {
 			}
 		}
 	}
-	@Published var tree: [Node] = []
+	var tree: [Node] = []
 	var laying = 0
 	var merging = false
-	@Published var dirty: Set<String> = []
-	@Published var ignored: Set<String> = []
-	@Published var marks: [String: String] = [:] {
+	var dirty: Set<String> = []
+	var ignored: Set<String> = []
+	var marks: [String: String] = [:] {
 		didSet {
 			shaded = Set(marks.keys.flatMap { key in
 				var at = key
@@ -119,44 +120,44 @@ final class Model: ObservableObject {
 		}
 	}
 	var shaded: Set<String> = []
-	@Published var diff = false
-	@Published var sides = false
-	@Published var boardOpen = false
-	@Published var seen = false
-	@Published var filter: Set<String> = []
-	@Published var kinds: Set<String> = []
-	@Published var projects: Set<String> = []
-	@Published var filtering = false
-	@Published var needle = ""
-	@Published var scope = ""
-	@Published var graph = false
-	@Published var drawing = false
-	@Published var whole = false
-	@Published var bare = false
-	@Published var full = false
+	var diff = false
+	var sides = false
+	var boardOpen = false
+	var seen = false
+	var filter: Set<String> = []
+	var kinds: Set<String> = []
+	var projects: Set<String> = []
+	var filtering = false
+	var needle = ""
+	var scope = ""
+	var graph = false
+	var drawing = false
+	var whole = false
+	var bare = false
+	var full = false
 	var fill: () -> Void = {}
-	@Published var atlas = ""
-	@Published var inspected = ""
-	@Published var graphed = ""
-	@Published var graphScope = ""
-	@Published var graphLens = "layers"
-	@Published var graphAim = ""
-	@Published var indexed = 0 {
+	var atlas = ""
+	var inspected = ""
+	var graphed = ""
+	var graphScope = ""
+	var graphLens = "layers"
+	var graphAim = ""
+	var indexed = 0 {
 		didSet { probe() }
 	}
-	@Published var indexing: Set<String> = []
+	var indexing: Set<String> = []
 	var tried: Set<String> = []
 	var unbuilt: [String: String] = [:]
 	struct Dot: Equatable {
 		var state: String
 		var at: Date?
 	}
-	@Published var dots: [String: Dot] = [:]
+	var dots: [String: Dot] = [:]
 	var probing = false
 	var reprobe = false
-	@Published var set: [String: Any] = [:]
-	@Published var looking = ""
-	@Published var vectoring = ""
+	var set: [String: Any] = [:]
+	var looking = ""
+	var vectoring = ""
 	var store: (String, String) -> Void = { _, _ in }
 	var embed: () -> Void = {}
 	let live = Live()
@@ -345,9 +346,9 @@ final class Model: ObservableObject {
 	func replay() {
 		replaying.changes(file.isEmpty ? root : file) { self.status = $0 }
 	}
-	@Published var tracked = false
-	@Published var incoming: Int?
-	@Published var status = "" {
+	var tracked = false
+	var incoming: Int?
+	var status = "" {
 		didSet {
 			incoming = nil
 			shown += 1
@@ -361,43 +362,43 @@ final class Model: ObservableObject {
 		}
 	}
 	var shown = 0
-	@Published var running = ""
-	@Published var server = ""
-	@Published var preview = false
-	@Published var media = ""
-	@Published var sheeted = false
-	@Published var twinned = false
-	@Published var noting = false
-	@Published var mode = "both"
-	@Published var pane = ""
+	var running = ""
+	var server = ""
+	var preview = false
+	var media = ""
+	var sheeted = false
+	var twinned = false
+	var noting = false
+	var mode = "both"
+	var pane = ""
 	var ask: (String) -> Void = { _ in }
 	var up: () -> Void = {}
 	var flip: () -> Void = {}
 	var flipSides: () -> Void = {}
 	var show: (String) -> Void = { _ in }
-	@Published var width = UserDefaults.standard.double(forKey: "width") == 0 ? 214 : UserDefaults.standard.double(forKey: "width")
-	@Published var over = false
-	@Published var scale = UserDefaults.standard.double(forKey: "scale") == 0 ? 1.1 : UserDefaults.standard.double(forKey: "scale")
-	@Published var zoomed = UserDefaults.standard.double(forKey: "zoom") == 0 ? 1.2 : UserDefaults.standard.double(forKey: "zoom")
-	@Published var palette = ""
-	@Published var pointed = ""
-	@Published var query = "" { didSet { search() } }
-	@Published var results: [String] = []
-	@Published var hits: [Hit] = []
-	@Published var busy = false
+	var width = UserDefaults.standard.double(forKey: "width") == 0 ? 214 : UserDefaults.standard.double(forKey: "width")
+	var over = false
+	var scale = UserDefaults.standard.double(forKey: "scale") == 0 ? 1.1 : UserDefaults.standard.double(forKey: "scale")
+	var zoomed = UserDefaults.standard.double(forKey: "zoom") == 0 ? 1.2 : UserDefaults.standard.double(forKey: "zoom")
+	var palette = ""
+	var pointed = ""
+	var query = "" { didSet { search() } }
+	var results: [String] = []
+	var hits: [Hit] = []
+	var busy = false
 	var actions: [Hit] = []
 	var count: Int { palette == "search" ? hits.count : results.count }
-	@Published var at = 0
+	var at = 0
 	let tick = Tick()
 	let pulse = Pulse()
 	let sight = Sight()
 	var format: () -> Void = {}
-	@Published var high = UserDefaults.standard.double(forKey: "high")
-	@Published var span = UserDefaults.standard.double(forKey: "span")
-	@Published var scoped: [String] = []
-	@Published var lofty = 300.0
+	var high = UserDefaults.standard.double(forKey: "high")
+	var span = UserDefaults.standard.double(forKey: "span")
+	var scoped: [String] = []
+	var lofty = 300.0
 	var grown = 160.0
-	@Published var fitted = 160.0
+	var fitted = 160.0
 	var resting = true
 
 	func fit(_ tall: Double) {
@@ -418,26 +419,26 @@ final class Model: ObservableObject {
 		var lines: [String]
 	}
 
-	@Published var talk: Talk?
-	@Published var reply = ""
-	@Published var kitOpen = false
-	@Published var peeked = ""
-	@Published var tucked = false
-	@Published var outline = false
+	var talk: Talk?
+	var reply = ""
+	var kitOpen = false
+	var peeked = ""
+	var tucked = false
+	var outline = false
 	var converse: (Agent?, String, String, String) -> Void = { _, _, _, _ in }
 	var aim: (String, String) -> Void = { _, _ in }
-	@Published var waiting: [Waiting] = []
-	@Published var folded = false
+	var waiting: [Waiting] = []
+	var folded = false
 	var reopen: (String) -> Void = { _ in }
 	var rereview: (String) -> Void = { _ in }
 	var judgeAll: (String, String) -> Void = { _, _ in }
-	@Published var splits: [String: Double] = [:]
+	var splits: [String: Double] = [:]
 	var openKit: () -> Void = {}
-	@Published var memoryOpen = false
+	var memoryOpen = false
 	let recall = Recall()
 	var openMemory: () -> Void = {}
-	@Published var drafted = 0
-	@Published var doubted = Insight.Doubt()
+	var drafted = 0
+	var doubted = Insight.Doubt()
 	let chronicle = Chronicle()
 	var openChangelog: () -> Void = {}
 	var stepLine: (Bool) -> Void = { _ in }
@@ -450,14 +451,14 @@ final class Model: ObservableObject {
 	var urlDesign: () -> Void = {}
 	var askDesign: () -> Void = {}
 	var askProject: () -> Void = {}
-	@Published var standing = Standing()
-	@Published var worktrees: [Worktree] = []
+	var standing = Standing()
+	var worktrees: [Worktree] = []
 	var untree: ([String]) -> Void = { _ in }
 	var tidy: () -> Void = {}
 	var gate: (String, String, String, Bool) -> Void = { _, _, _, _ in }
 	var allow: (String, Bool) -> Void = { _, _ in }
 	var unrule: (Int) -> Void = { _ in }
-	@Published var loops = Loops()
+	var loops = Loops()
 	var turnLoop: (Bool) -> Void = { _ in }
 	var holdLoop: (String, String, Bool) -> Void = { _, _, _ in }
 	var readLoop: (String, String, @escaping (String) -> Void) -> Void = { _, _, _ in }
@@ -465,18 +466,18 @@ final class Model: ObservableObject {
 	var acceptLoop: (String, String) -> Void = { _, _ in }
 	var openProject: () -> Void = {}
 	let grove = Grove()
-	@Published var layers = true
+	var layers = true
 	let lookout = Lookout()
 	let remote = Remote()
-	@Published var pulled: [Pull] = []
-	@Published var pull: Pull?
+	var pulled: [Pull] = []
+	var pull: Pull?
 	var commentPull: () -> Void = {}
 	var judgePull: (String) -> Void = { _ in }
 	var askPull: () -> Void = {}
 	var pullLine: (String) -> Void = { _ in }
 	var openRemote: () -> Void = {}
 	var beneath = ""
-	@Published var screen = "" {
+	var screen = "" {
 		didSet {
 			guard screen.isEmpty, !beneath.isEmpty else { return }
 			if !boardOpen, !kitOpen, !memoryOpen {
@@ -487,8 +488,8 @@ final class Model: ObservableObject {
 			beneath = ""
 		}
 	}
-	@Published var unseen: [String: Int] = [:]
-	@Published var canvas = ""
+	var unseen: [String: Int] = [:]
+	var canvas = ""
 	let lectern = Lectern()
 	var openScout: () -> Void = {}
 	let insight = Insight()
@@ -705,9 +706,9 @@ final class Model: ObservableObject {
 		graphLens = "orbit"
 		graphed = root
 	}
-	@Published var asking: Agent?
+	var asking: Agent?
 	var answer: (Agent, String) -> Void = { _, _ in }
-	@Published var counts: [String: (Int, Int)] = [:]
+	var counts: [String: (Int, Int)] = [:]
 	var review: (String, String) -> Void = { _, _ in }
 	var get: (String, String, Int) -> [String] = { _, _, _ in [] }
 	var getSymbols: (String, String, Int) -> [[String]] = { _, _, _ in [] }
@@ -717,17 +718,17 @@ final class Model: ObservableObject {
 	var line: (Int) -> Void = { _ in }
 	var done: () -> Void = {}
 	var jump: (String, Int?) -> Void = { _, _ in }
-	@Published var proposal = ""
-	@Published var claude = false
+	var proposal = ""
+	var claude = false
 	var decide: (Bool) -> Void = { _ in }
 	var asked = 0
-	@Published var plan = ""
-	@Published var heading = ""
-	@Published var steps: [Step] = []
-	@Published var step = -1
-	@Published var hunks: [Hunk] = []
-	@Published var hunk = -1
-	@Published var questions: [Question] = []
+	var plan = ""
+	var heading = ""
+	var steps: [Step] = []
+	var step = -1
+	var hunks: [Hunk] = []
+	var hunk = -1
+	var questions: [Question] = []
 
 	var unanswered: [Question] {
 		questions.filter { $0.status != "answered" || set["hide.answered"] as? Bool == false }
@@ -737,21 +738,21 @@ final class Model: ObservableObject {
 		guard asked.kind == "session" else { return "#" + asked.task }
 		return tick.agents.first { $0.sid == asked.task }?.name ?? "session " + asked.task.prefix(8)
 	}
-	@Published var question = -1
-	@Published var questionsOpen = false
-	@Published var tasksOpen = false
-	@Published var ongoing: [Card] = []
+	var question = -1
+	var questionsOpen = false
+	var tasksOpen = false
+	var ongoing: [Card] = []
 	var openQuestions: () -> Void = {}
 	var loadQuestions: () -> Void = {}
 	var respond: (Int, String) -> Void = { _, _ in }
-	@Published var settled = false
-	@Published var askers: [(root: String, open: Int, todos: Int)] = []
-	@Published var items = ""
+	var settled = false
+	var askers: [(root: String, open: Int, todos: Int)] = []
+	var items = ""
 	var drafts: [String: String] = [:]
-	@Published var flash = 0
+	var flash = 0
 	var flashed = ""
 	var erase: (Int) -> Void = { _ in }
-	@Published var inquiry = ""
+	var inquiry = ""
 	var verify: (Int) -> Void = { _ in }
 
 	var listed: [Question] {
@@ -762,13 +763,13 @@ final class Model: ObservableObject {
 		tick.agents.first { $0.sid == session || $0.name == session }?.name ?? String(session.prefix(8))
 	}
 
-	@Published var region = ""
-	@Published var comparing = ""
-	@Published var remarks: [Note] = []
-	@Published var phase = ""
-	@Published var round = 1
-	@Published var folder = ""
-	@Published var deep = UserDefaults.standard.double(forKey: "deep")
+	var region = ""
+	var comparing = ""
+	var remarks: [Note] = []
+	var phase = ""
+	var round = 1
+	var folder = ""
+	var deep = UserDefaults.standard.double(forKey: "deep")
 	var depth = 0.0
 	var visit: (Int) -> Void = { _ in }
 	var judge: (Int, String) -> Void = { _, _ in }
@@ -776,7 +777,7 @@ final class Model: ObservableObject {
 	var resume: () -> Void = {}
 	var leave: () -> Void = {}
 
-	@Published var view = "sides"
+	var view = "sides"
 	var look: (String) -> Void = { _ in }
 	var magnify: (Double) -> Void = { _ in }
 	var enlarge: (Double) -> Void = { _ in }

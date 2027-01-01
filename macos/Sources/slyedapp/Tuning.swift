@@ -23,7 +23,7 @@ struct Tuning: View {
 		}
 	}
 
-	@ObservedObject var model: Model
+	var model: Model
 	@State private var typed: [String: String] = [:]
 	@State private var offered: [String] = []
 	@State private var reach = ""

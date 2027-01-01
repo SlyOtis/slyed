@@ -4,7 +4,7 @@ import SceneKit
 import Chrome
 
 struct MemoryPanel: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var recall: Recall
 	@State private var over = ""
 	@State private var flat = false

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct InspectorView: View {
 	@ObservedObject var inspector: Inspector
-	@ObservedObject var model: Model
+	var model: Model
 	@FocusState private var writingFocus: Bool
 
 	func chip<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct GraphPage: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var progress = Indexing.shared
 	let path: String
 
@@ -33,7 +33,7 @@ struct GraphPage: View {
 }
 
 struct GraphBar: View {
-	@ObservedObject var model: Model
+	var model: Model
 
 	func choice(_ name: String, _ value: String, _ tip: String) -> some View {
 		let on = model.graphLens != "orbit" && model.graphScope == value

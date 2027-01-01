@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct Talking: View {
-	@ObservedObject var model: Model
+	@Bindable var model: Model
 	let window: CGSize
 	@FocusState private var focus: Bool
 	@State private var picked: [String] = []

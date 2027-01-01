@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Filtering: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var live: Live
 
 	func head(_ title: String) -> some View {

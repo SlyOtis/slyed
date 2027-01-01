@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct RemoteSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var remote: Remote
 
 	func tint(_ one: Pull) -> Color {

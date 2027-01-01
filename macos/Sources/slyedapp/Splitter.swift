@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Splitter: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let key: String
 	let total: CGFloat
 	var down = false

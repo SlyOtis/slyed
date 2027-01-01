@@ -103,7 +103,7 @@ struct InsightMachine: View {
 }
 
 struct InsightRunning: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var insight: Insight
 	@ObservedObject var tick: Tick
 	@ObservedObject var depot: Depot
@@ -417,7 +417,7 @@ struct InsightSection: View {
 			}
 		}
 		.modifier(Screen(model: model))
-		.onReceive(model.$splits) { insight.restore($0) }
+		.onChange(of: model.splits, initial: true) { _, splits in insight.restore(splits) }
 		.onChange(of: insight.project) { _, _ in insight.restore(model.splits) }
 	}
 }

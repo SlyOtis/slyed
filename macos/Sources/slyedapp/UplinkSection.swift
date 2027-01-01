@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct UplinkSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject private var uplink = Uplink.shared
 	@State private var token = ""
 

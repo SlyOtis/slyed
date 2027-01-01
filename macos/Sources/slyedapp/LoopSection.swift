@@ -19,7 +19,7 @@ struct Loops: Equatable {
 }
 
 struct LoopSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@State private var editing = ""
 	@State private var text = ""
 	@State private var typed: [String: String] = [:]

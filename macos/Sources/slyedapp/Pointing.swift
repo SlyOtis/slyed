@@ -10,7 +10,7 @@ extension Model {
 }
 
 struct PlanTarget: View {
-	@ObservedObject var model: Model
+	var model: Model
 
 	var body: some View {
 		if model.palette == "order", !model.pointed.isEmpty {

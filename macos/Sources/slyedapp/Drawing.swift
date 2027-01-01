@@ -239,7 +239,7 @@ struct Drawing: View {
 	static let shades: [(String, String, Int)] = kinds.flatMap { $0.0 == "symbol" ? forms + [$0] : [$0] }
 	static let others = [0x57c1c8, 0xc9a26d, 0x7aa2f7, 0xf7768e, 0x9ece6a, 0xbb9af7]
 	static let lift: [String: CGFloat] = ["task": 1.4, "record": -1.4, "plan": 0.8]
-	@ObservedObject var model: Model
+	var model: Model
 	let scope: String
 	var within = ""
 	var page = false

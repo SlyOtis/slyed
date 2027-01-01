@@ -66,7 +66,7 @@ struct SendDisc: View {
 }
 
 struct PlanBox: View {
-	@ObservedObject var model: Model
+	@Bindable var model: Model
 	@FocusState private var focus: Bool
 
 	var body: some View {

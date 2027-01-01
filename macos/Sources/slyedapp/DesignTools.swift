@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 struct DesignTools: View {
-	@ObservedObject var model: Model
-	@ObservedObject var studio: Studio
+	var model: Model
+	var studio: Studio
 
 	var divider: some View {
 		Rectangle().fill(Ink.line).frame(width: 1, height: 14).padding(.horizontal, 3)

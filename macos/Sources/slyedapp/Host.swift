@@ -6,6 +6,7 @@ import enum Kit.Tools
 import Store
 import SwiftUI
 import Combine
+import Observation
 import SQLite3
 import UniformTypeIdentifiers
 import AVKit
@@ -103,9 +104,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 	var displayed = false
 	var diagnostics: [String: [[String: Any]]] = [:]
 	var spotted = ""
-	var folders: AnyCancellable?
-	var closing: AnyCancellable?
-	var easing: AnyCancellable?
 	var heeding: NSObjectProtocol?
 	var body: [String: Any] = [:]
 	var stamped = -1
@@ -2552,6 +2550,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				studio.joins = joins
 				studio.fill(found)
 				studio.tied = drawn.tied
+				studio.coded = drawn.coded
 				studio.leaves.values.filter { $0.target.isFileURL }.forEach { $0.reload() }
 				if fresh, let wire = boards.first(where: { $0.kind == "screens" && $0.images > 0 }) {
 					studio.board = wire.id
@@ -3733,7 +3732,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					self.model.zoomed = min(3, max(0.5, zoom))
 					self.scale(self.zooms[self.kind(self.model.file)] ?? self.model.zoomed * 0.8)
 				}
-				self.model.objectWillChange.send()
 			}
 		}
 	}
@@ -6009,6 +6007,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					return nil
 				}
 				let studio = self.model.studio
+				if studio.part == "flow", studio.opened == 0, event.modifierFlags.intersection([.command, .control, .option, .shift]) == .shift, event.keyCode == 18 || event.keyCode == 19, !(self.win.firstResponder is NSTextView), NSApp.modalWindow == nil {
+					if event.keyCode == 19 { studio.lens.aimed += 1 } else { studio.lens.wanted += 1 }
+					return nil
+				}
 				if studio.part == "gallery", studio.opened == 0, studio.against == 0, self.model.talk == nil, !self.model.questionsOpen, !self.model.tasksOpen, event.keyCode == 123 || event.keyCode == 124, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, !((self.win.firstResponder as? NSTextView).map { $0.isFieldEditor && !$0.string.isEmpty } ?? false), NSApp.modalWindow == nil {
 					studio.go(event.keyCode == 124 ? 1 : -1)
 					return nil
@@ -6340,9 +6342,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 			self.model.claude = !self.ide.clients.isEmpty
 			self.withdraw { $0.client == client }
 		}
-		folders = model.$roots.combineLatest(model.$root).receive(on: DispatchQueue.main).sink { [unowned self] _ in self.ide.write() }
-		closing = model.$boardOpen.combineLatest(model.$memoryOpen, model.$kitOpen, model.$screen).combineLatest(model.$questionsOpen).receive(on: DispatchQueue.main).sink { [unowned self] shown, asked in
-			let (board, memory, _, screen) = shown
+		follow({ [unowned self] in [self.model.roots, [self.model.root]] }) { [unowned self] _ in self.ide.write() }
+		follow({ [unowned self] in [self.model.boardOpen, self.model.memoryOpen, self.model.kitOpen, self.model.questionsOpen] + [self.model.screen == "changelog", self.model.screen == "design", self.model.screen == "scout"] }) { [unowned self] shown in
+			let (board, memory, asked) = (shown[0], shown[1], shown[3])
+			let screen = shown[4] ? "changelog" : shown[5] ? "design" : shown[6] ? "scout" : ""
 			let (changelog, design, scout) = (screen == "changelog", screen == "design", screen == "scout")
 			if !scout, !self.model.lookout.items.isEmpty {
 				self.model.lookout.items = []
@@ -6380,7 +6383,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				self.model.recall.lessons = []
 			}
 		}
-		easing = model.$screen.combineLatest(model.$mode, model.$file, model.$canvas).receive(on: DispatchQueue.main).sink { [unowned self] screen, mode, file, canvas in self.syncCanvas(Model.dialogs.contains(screen) ? "" : screen, mode, file, canvas) }
+		follow({ [unowned self] in [self.model.screen, self.model.mode, self.model.file, self.model.canvas] }) { [unowned self] held in self.syncCanvas(Model.dialogs.contains(held[0]) ? "" : held[0], held[1], held[2], held[3]) }
 		heeding = DistributedNotificationCenter.default().addObserver(forName: Notification.Name("slyed.changed"), object: nil, queue: .main) { [unowned self] note in
 			let parts = (note.object as? String ?? "").components(separatedBy: "\t")
 			if parts.count == 2, parts[0] == "pulls" {
@@ -6495,6 +6498,21 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 }
 
 extension Host {
+	// Runs `act` with what `read` returns, once now and again after every change to the observed state `read` touches.
+	func follow<T>(_ read: @escaping () -> T, _ act: @escaping (T) -> Void) {
+		DispatchQueue.main.async { act(read()) }
+		track(read, act)
+	}
+
+	private func track<T>(_ read: @escaping () -> T, _ act: @escaping (T) -> Void) {
+		withObservationTracking { _ = read() } onChange: {
+			DispatchQueue.main.async { [weak self] in
+				act(read())
+				self?.track(read, act)
+			}
+		}
+	}
+
 	func beat() {
 		ticks += 1
 		graph?.tick()

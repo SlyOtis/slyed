@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Mark: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let path: String
 	let on: Bool
 

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Rest: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let paths: [String]
 	@State private var open = false
 	@State private var over = false

@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct ProjectSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let window: CGSize
 
 	static let about = ["memory": "the judge, drafts and recall of rulings", "index": "the code store, code graph and Grep context", "tasks": "the task board and its worktrees", "improve": "the daily improve pass",

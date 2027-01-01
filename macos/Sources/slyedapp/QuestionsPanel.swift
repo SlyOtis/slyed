@@ -4,7 +4,7 @@ import SwiftUI
 import Chrome
 
 struct QuestionsPanel: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var pulse: Pulse
 	let window: CGSize
 	@ObservedObject var depot: Depot

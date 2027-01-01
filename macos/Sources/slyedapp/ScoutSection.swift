@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct ScoutSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var lookout: Lookout
 
 	func growth(_ history: [Int]) -> [Int] {

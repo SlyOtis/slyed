@@ -6,6 +6,7 @@ final class Lens: ObservableObject {
 	@Published var unit = 100.0
 	@Published var pan = CGSize.zero
 	@Published var wanted = 0
+	@Published var aimed = 0
 	var stage = CGSize.zero
 	var framed = ""
 	var moved = false

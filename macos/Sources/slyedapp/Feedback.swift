@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Feedback: View {
-	@ObservedObject var model: Model
+	var model: Model
 
 	var body: some View {
 		if model.reviewing || model.sheeted || model.noting {

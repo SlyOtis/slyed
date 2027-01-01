@@ -3,8 +3,8 @@ import SwiftUI
 import Chrome
 
 struct DesignSection: View {
-	@ObservedObject var model: Model
-	@ObservedObject var studio: Studio
+	var model: Model
+	@Bindable var studio: Studio
 
 	func chip(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
 		Text(text).font(.system(size: 9.5, weight: .medium)).foregroundStyle(on ? Color.white : Ink.dim)

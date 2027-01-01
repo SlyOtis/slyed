@@ -3,7 +3,7 @@ import Core
 import SwiftUI
 
 struct GitSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var depot: Depot
 	@ObservedObject var grove: Grove
 	@State private var name = ""

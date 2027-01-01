@@ -5,7 +5,7 @@ final class Plates {
 	static let shared = Plates()
 	let held: NSCache<NSString, NSImage> = {
 		let cache = NSCache<NSString, NSImage>()
-		cache.totalCostLimit = 512 << 20
+		cache.totalCostLimit = 256 << 20
 		return cache
 	}()
 	let queue = DispatchQueue(label: "no.slytech.slyed.plates", qos: .userInitiated, attributes: .concurrent)

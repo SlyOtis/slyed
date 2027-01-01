@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct Palette: View {
-	@ObservedObject var model: Model
+	@Bindable var model: Model
 	@FocusState private var focus: Bool
 
 	var body: some View {

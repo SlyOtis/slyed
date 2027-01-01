@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct More: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let path: String
 	let dir: Bool
 	var top = false

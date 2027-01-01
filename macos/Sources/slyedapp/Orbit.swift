@@ -4,7 +4,7 @@ import SQLite3
 import SceneKit
 
 struct Orbit: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var live: Live
 	@ObservedObject var tick: Tick
 	let cards: [Card]

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Dialog: ViewModifier {
-	@ObservedObject var model: Model
+	var model: Model
 	let window: CGSize
 	let share: CGFloat
 	let least: CGFloat

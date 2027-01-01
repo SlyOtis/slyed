@@ -19,7 +19,7 @@ struct Legend: View {
 		}
 	}
 
-	@ObservedObject var studio: Studio
+	@Bindable var studio: Studio
 	let chart: Design.Chart
 	let selected: Int
 	let show: ([Int], Int) -> Void

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Queue: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var live: Live
 
 	var body: some View {

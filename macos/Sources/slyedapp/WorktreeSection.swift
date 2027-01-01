@@ -4,7 +4,7 @@ import Chrome
 import SceneKit
 
 struct WorktreeSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var grove: Grove
 	@Namespace private var places
 	@State private var spotted = ""

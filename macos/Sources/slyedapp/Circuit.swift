@@ -709,8 +709,9 @@ final class Circuit {
 			let tint = tone(nodes[n].look)
 			let lit = picked(n) || focus == .node(n)
 			let shape = Path(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: Ink.card)
-			context.fill(shape, with: .color(tint.opacity(lit ? 0.08 : 0.035)))
-			context.stroke(shape, with: .color(picked(n) || nodes[n].id == face.root ? Ink.accent : tint.opacity(lit ? 1 : 0.35)), lineWidth: picked(n) ? 2 : 1)
+			let deep = Drawing.tint(nodes[n].look)
+			context.fill(shape, with: .color(Iso.mix(deep, lit ? 0.2 : 0.13, Iso.paper)))
+			context.stroke(shape, with: .color(picked(n) || nodes[n].id == face.root ? Ink.accent : lit ? tint : Iso.mix(deep, 0.5, Iso.paper)), lineWidth: picked(n) ? 2 : 1.5)
 			title(n, CGRect(x: box.minX, y: box.minY, width: box.width, height: min(box.height, heads[n] * scale)), &context)
 		}
 		struct Key: Hashable {
@@ -762,6 +763,30 @@ final class Circuit {
 		}
 		strokes(wires.filter { !$0.lit && !$0.inner }, &context)
 		var bars: [String: Path] = [:]
+		let depth = min(5, 4 * scale)
+		if depth >= 1.5 {
+			var sides: [String: (Path, Path)] = [:]
+			for n in cards {
+				let box = rect(n).insetBy(dx: 0.5, dy: 0.5)
+				guard box.height >= 6 else { continue }
+				let key = nodes[n].look + (dimmed(n) ? "\t" : "")
+				let rise = CGPoint(x: depth * Iso.slope, y: depth / 2)
+				var (right, under) = sides[key] ?? (Path(), Path())
+				right.addLines([CGPoint(x: box.maxX, y: box.minY + Ink.row), CGPoint(x: box.maxX + rise.x, y: box.minY + Ink.row + rise.y), CGPoint(x: box.maxX + rise.x, y: box.maxY + rise.y), CGPoint(x: box.maxX, y: box.maxY)])
+				right.closeSubpath()
+				under.addLines([CGPoint(x: box.minX + Ink.row, y: box.maxY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.maxX + rise.x, y: box.maxY + rise.y), CGPoint(x: box.minX + Ink.row + rise.x, y: box.maxY + rise.y)])
+				under.closeSubpath()
+				sides[key] = (right, under)
+			}
+			for (key, faces) in sides {
+				let faded = key.hasSuffix("\t")
+				let deep = Drawing.tint(faded ? String(key.dropLast()) : key)
+				var layer = context
+				layer.opacity = faded ? 0.35 : 1
+				layer.fill(faces.0, with: .color(Iso.mix(deep, 0.42, Iso.paper)))
+				layer.fill(faces.1, with: .color(Iso.mix(deep, 0.58, Iso.paper)))
+			}
+		}
 		for n in cards {
 			let box = rect(n)
 			let node = nodes[n]

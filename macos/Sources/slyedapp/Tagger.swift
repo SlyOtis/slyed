@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Tagger: View {
-	@ObservedObject var studio: Studio
+	var studio: Studio
 	let on: Tagging
 	@State private var word = ""
 	@FocusState private var typing: Bool

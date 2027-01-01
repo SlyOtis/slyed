@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Row: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let node: Node
 	@State private var over = false
 

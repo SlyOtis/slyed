@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct InsightBoxes: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var insight: Insight
 	static let kinds = [("plan", "Plans"), ("spec", "Specs"), ("architecture", "Architecture"), ("design", "Design")]
 

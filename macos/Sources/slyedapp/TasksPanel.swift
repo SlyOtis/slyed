@@ -4,7 +4,7 @@ import SwiftUI
 
 // The tasks of the project in work, slid in from the right like the questions panel: every task not done, by lane.
 struct TasksPanel: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let window: CGSize
 	private let ticks = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 	static var loading = false
@@ -102,7 +102,7 @@ struct TasksPanel: View {
 
 // The title bar button that slides the tasks panel in, with the count of tasks in work.
 struct TasksButton: View {
-	@ObservedObject var model: Model
+	var model: Model
 
 	var body: some View {
 		Icon(name: "checklist", on: model.tasksOpen, tip: "Tasks: every task in work in this project, slid in on the right") { model.tasksOpen.toggle() }

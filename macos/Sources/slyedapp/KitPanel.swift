@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct KitPanel: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@StateObject private var sight = Sight()
 
 	var body: some View {

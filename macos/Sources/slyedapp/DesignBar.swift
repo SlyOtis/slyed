@@ -2,8 +2,8 @@ import SwiftUI
 import Chrome
 
 struct DesignBar: View {
-	@ObservedObject var model: Model
-	@ObservedObject var studio: Studio
+	var model: Model
+	var studio: Studio
 
 	func label(_ icon: String, _ text: String, _ on: Bool) -> some View {
 		Label(text, systemImage: icon).labelStyle(.titleAndIcon).font(.system(size: 11, weight: on ? .medium : .regular)).foregroundStyle(on ? Ink.accent : Ink.dim).lineLimit(1)

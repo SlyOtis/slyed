@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Compare: View {
-	@ObservedObject var studio: Studio
+	var studio: Studio
 	let pin: Pin
 
 	func side(_ title: String, _ image: Int, _ marked: Pin?) -> some View {

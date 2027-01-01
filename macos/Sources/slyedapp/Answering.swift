@@ -6,7 +6,7 @@ import Chrome
 // the answer field. The header and the field draw at once; the reply is cut into blocks off the main thread and drawn
 // lazily into a frame sized before it arrives.
 struct Answering: View {
-	@ObservedObject var model: Model
+	@Bindable var model: Model
 	let agent: Agent
 	let window: CGSize
 	@State private var chunks: [Chunk]?

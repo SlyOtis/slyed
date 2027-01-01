@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct ChangelogSection: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var chronicle: Chronicle
 
 	func head(_ title: String) -> some View {

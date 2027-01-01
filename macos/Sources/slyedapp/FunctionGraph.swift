@@ -4,7 +4,7 @@ import Chrome
 import Charts
 
 struct FunctionGraph: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let path: String
 	@State private var seen = Inspection()
 	@State private var open: Set<Int> = []

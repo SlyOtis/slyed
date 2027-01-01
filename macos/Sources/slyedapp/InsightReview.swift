@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct InsightReview: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var insight: Insight
 	static let repeated: Set<String> = ["sequence", "chain"]
 

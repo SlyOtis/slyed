@@ -4,7 +4,7 @@ import SwiftUI
 import Chrome
 
 struct Switchboard: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var live: Live
 	@ObservedObject var tick: Tick
 	@ObservedObject var insight: Insight

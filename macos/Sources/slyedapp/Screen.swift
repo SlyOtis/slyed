@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Screen: ViewModifier {
-	@ObservedObject var model: Model
+	var model: Model
 
 	func body(content: Content) -> some View {
 		content

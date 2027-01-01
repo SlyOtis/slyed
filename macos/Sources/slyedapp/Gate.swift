@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Gate: View {
-	@ObservedObject var model: Model
+	var model: Model
 	let kind: String
 	let target: String
 	let title: String

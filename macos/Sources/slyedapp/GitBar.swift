@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct GitBar: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var depot: Depot
 	@ObservedObject var grove: Grove
 

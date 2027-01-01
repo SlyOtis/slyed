@@ -5,7 +5,7 @@ import Chrome
 
 struct Shell: View {
 	static let titles = ["design": "Designer", "scout": "Inspiration", "pulls": "Pull requests", "git": "Git", "changelog": "Changelog", "insight": "Process", "settings": "Settings"]
-	@ObservedObject var model: Model
+	var model: Model
 	let web: WKWebView
 	let sheet: NSScrollView
 	let pad: NSView

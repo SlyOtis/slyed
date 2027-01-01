@@ -3,7 +3,7 @@ import SwiftUI
 import Chrome
 
 struct Board: View {
-	@ObservedObject var model: Model
+	var model: Model
 	@ObservedObject var live: Live
 	@ObservedObject var tick: Tick
 	@ObservedObject var lanes = BoardLanes.shared

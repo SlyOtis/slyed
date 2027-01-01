@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct Trail: View {
-	@ObservedObject var model: Model
+	var model: Model
 
 	var body: some View {
 		ScrollViewReader { proxy in
