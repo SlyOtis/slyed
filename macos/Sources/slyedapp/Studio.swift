@@ -24,13 +24,6 @@ final class Studio: ObservableObject {
 	@Published var compare: Set<Int> = []
 	@Published var look = Look()
 	@Published var busy = ""
-	@Published var sketches: [Sketch] = []
-	@Published var strands: [(String, String)] = []
-	@Published var laid: [String: CGPoint] = [:]
-	@Published var placed: [String: CGPoint] = [:]
-	@Published var hint = ""
-	@Published var captured: [String: [Capture]] = [:]
-	@Published var listed = ""
 	@Published var joins: [Join] = []
 	@Published var tool = "box"
 	@Published var live = false
@@ -74,7 +67,6 @@ final class Studio: ObservableObject {
 	var round: () -> Void = {}
 	var keep: () -> Void = {}
 	var remove: () -> Void = {}
-	var capture: (Sketch) -> Void = { _ in }
 
 	var shown: [Shot] {
 		shots.filter { $0.board == board }
@@ -314,10 +306,6 @@ final class Studio: ObservableObject {
 
 	func home(_ root: String) -> String {
 		dir.isEmpty ? root : dir
-	}
-
-	func slot(_ id: String) -> String {
-		"split.design." + root + "#" + id
 	}
 
 	static func read(_ dir: String) -> (root: String, tied: [Int: Tie]) {
