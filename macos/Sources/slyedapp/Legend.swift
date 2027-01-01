@@ -27,6 +27,7 @@ struct Legend: View {
 	@State private var title = ""
 	@FocusState private var typing: Bool
 	@FocusState private var searching: Bool
+	@State private var filtering = false
 
 	func head(_ text: String) -> some View {
 		Text(text.uppercased()).font(.system(size: 10, weight: .medium)).tracking(0.6).foregroundStyle(Ink.dim).padding(.top, 4)
@@ -63,8 +64,9 @@ struct Legend: View {
 	}
 
 	func search() {
-		searching = true
+		filtering = true
 		studio.hunting = false
+		DispatchQueue.main.async { searching = true }
 	}
 
 	func rename(_ key: String, _ name: String) {
@@ -129,7 +131,9 @@ struct Legend: View {
 				}
 				Legend.chips(group.tags)
 				Spacer(minLength: 4)
-				Text(group.screens.count == 2 ? "1 state" : "\(group.screens.count - 1) states").font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).fixedSize()
+				if group.screens.count > 1 {
+					Text(group.screens.count == 2 ? "1 state" : "\(group.screens.count - 1) states").font(.system(size: 10)).monospacedDigit().foregroundStyle(Ink.dim).fixedSize()
+				}
 			}
 		}
 		.contextMenu {
@@ -235,8 +239,18 @@ struct Legend: View {
 				if studio.narrowed {
 					Icon(name: "xmark.circle", size: 10, tip: "Show the whole board again") { studio.widen() }
 				}
+				Icon(name: "line.3.horizontal.decrease.circle", on: filtering || !studio.query.isEmpty, size: 10, tip: "Filter the screens, actions, flows and groups by words or /regexp/") {
+					if filtering {
+						filtering = false
+						studio.query = ""
+					} else {
+						search()
+					}
+				}
 				Icon(name: "sidebar.left", size: 10, tip: "Fold the flows away") { studio.folded = true }
 			}
+			.padding(.horizontal, 10)
+			if filtering || !studio.query.isEmpty || studio.hunting {
 			HStack(spacing: 4) {
 				TextField("Find words or /regexp/", text: $studio.query)
 					.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 12))
@@ -245,7 +259,6 @@ struct Legend: View {
 						if let first = studio.found(chart).screens.first { studio.step(first) }
 					}
 					.onAppear { if studio.hunting { search() } }
-					.onChange(of: studio.hunting) { _, on in if on { search() } }
 					.tip("Screen names, the screens in code, action, flow and group names, tags and comments, words or /regexp/; return opens the first screen")
 				if !studio.query.isEmpty {
 					Icon(name: "xmark", size: 9, tip: "Clear the search") { studio.query = "" }
@@ -254,9 +267,12 @@ struct Legend: View {
 			.padding(.horizontal, 8).padding(.vertical, 3)
 			.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.well))
 			.overlay(RoundedRectangle(cornerRadius: Ink.row).strokeBorder(Ink.line, lineWidth: 1))
+			.padding(.horizontal, 10)
+			}
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 1) { listed }
 					.frame(maxWidth: .infinity, alignment: .leading)
+					.padding(.horizontal, 10).padding(.bottom, selected > 0 ? 0 : 10)
 			}
 			if selected > 0, let name = chart.names[selected] {
 				let held = flows(selected)
@@ -272,9 +288,11 @@ struct Legend: View {
 						}
 					}
 				}
+				.padding(.horizontal, 10).padding(.bottom, 10)
 			}
 		}
-		.padding(10)
+		.padding(.top, 10)
+		.onChange(of: studio.hunting) { _, on in if on { search() } }
 		.frame(width: Legend.width)
 		.frame(maxHeight: .infinity, alignment: .top)
 	}

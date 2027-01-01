@@ -40,6 +40,8 @@ final class Studio: ObservableObject {
 	@Published var lit: Set<Int> = []
 	@Published var query = ""
 	@Published var folded = false
+	@Published var states = true
+	@Published var labels = true
 	@Published var hunting = false
 	@Published var writing: Writing?
 	@Published var boxing = 0

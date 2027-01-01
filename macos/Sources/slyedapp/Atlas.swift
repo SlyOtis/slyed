@@ -32,7 +32,7 @@ enum Atlas {
 		case left, right, top, bottom
 	}
 
-	static func lay(_ shots: [Shot], _ joins: [Join], _ groups: [Design.Group] = []) -> Sheet {
+	static func lay(_ shots: [Shot], _ joins: [Join], _ groups: [Design.Group] = [], states shown: Bool = true) -> Sheet {
 		var sheet = Sheet()
 		let named = Dictionary(shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		let names = named.mapValues(\.name)
@@ -59,8 +59,8 @@ enum Atlas {
 		for (host, held) in members {
 			func ratio(_ id: Int) -> CGFloat { CGFloat(named[id]!.height) / CGFloat(max(named[id]!.width, 1)) }
 			var spots: [Int: CGRect] = [host: CGRect(x: 0, y: top + head, width: 1, height: ratio(host))]
-			let states = held.filter { $0 != host }.sorted { title($0) < title($1) }
-			let across = max(2, (states.count + 1) / 2)
+			let states = shown ? held.filter { $0 != host }.sorted { title($0) < title($1) } : []
+			let across = 2
 			var line = top + head + ratio(host) + gap + head
 			var wide: CGFloat = 1
 			for start in stride(from: 0, to: states.count, by: across) {

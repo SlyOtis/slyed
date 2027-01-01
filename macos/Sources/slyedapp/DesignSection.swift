@@ -373,6 +373,10 @@ struct DesignSection: View {
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 			.frame(minHeight: studio.opened > 0 ? 260 : nil)
 			}
+			VStack(alignment: .trailing, spacing: 8) {
+			if studio.part == "grid", studio.opened == 0 {
+				Scale(value: $studio.zoom, range: 80...360, tip: "Zoom the grid", out: { studio.zoom = max(80, studio.zoom - 40) }, into: { studio.zoom = min(360, studio.zoom + 40) })
+			}
 			if !["flow", "gallery"].contains(studio.part) || studio.opened > 0 {
 				VStack(spacing: 4) {
 					Draft(pulse: model.pulse, hint: studio.part == "spec" ? "Edit the spec above and keep it" : studio.opened > 0 ? "Select or highlight a spot, write the comment here and save it as a task" : shot != nil ? "A note on image \(studio.at + 1), it goes with accept or reject" : pin != nil ? "A comment on finding \(pin?.n ?? 0), it goes with its status" : "A message for the Claude Code session of this project", deep: 0)
@@ -412,6 +416,7 @@ struct DesignSection: View {
 				}
 				.modifier(Composer(deep: 0))
 				.frame(width: min(560, max(380, (box.size.width + (model.bare ? 0 : model.width + 16) + 20) * 0.36)) - 20)
+			}
 			}
 			if let held = studio.versus {
 				Compare(studio: studio, pin: held)

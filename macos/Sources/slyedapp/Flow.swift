@@ -84,7 +84,18 @@ struct Flow: View {
 			let drawn = Set(joins)
 			joins += studio.joins.filter { tagged.contains($0.from) && tagged.contains($0.to) && !drawn.contains($0) }
 		}
-		let sheet = Atlas.lay(shots, joins, studio.clusters)
+		let sheet = Atlas.lay(shots, joins, studio.clusters, states: studio.states)
+		if !studio.states {
+			var host: [Int: Int] = [:]
+			for family in sheet.families { for id in family { host[id] = family.first } }
+			var seen = Set<Join>()
+			joins = joins.compactMap { join in
+				let moved = Join(from: host[join.from] ?? join.from, to: host[join.to] ?? join.to, label: join.label)
+				guard moved.from != moved.to, seen.insert(moved).inserted else { return nil }
+				if let tint = tints[join] { tints[moved] = tint }
+				return moved
+			}
+		}
 		let rest = settled(shots, sheet)
 		var world = rest
 		for id in held { world[id] = rest[id]?.offsetBy(dx: pulled.width, dy: pulled.height) }
@@ -644,14 +655,54 @@ struct Flow: View {
 		.offset(x: spot.minX, y: spot.minY - head)
 	}
 
+	@ViewBuilder func actions(_ shot: Shot) -> some View {
+		Icon(name: "text.bubble", size: 10, tip: "Comment on the whole of \(shot.name)") { write(shot, nil) }
+		Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
+		Icon(name: "tag", size: 10, tip: "Add or remove the tags of \(shot.name)") { label(Tagging(kind: .screen, id: shot.id)) }
+		Icon(name: "arrow.up.left.and.arrow.down.right", size: 10, tip: "Open \(shot.name) to select or highlight a spot") { open(shot) }
+		Icon(name: "pencil", size: 10, tip: "Rename \(shot.name)") { rename(shot) }
+		Icon(name: "trash", size: 10, tip: "Remove \(shot.name) from the board") { remove(shot) }
+	}
+
+	func aim(_ shot: Shot) {
+		if studio.writing?.image != shot.id { studio.writing = Writing(image: shot.id, box: nil) }
+	}
+
+	func dock(_ shot: Shot) -> some View {
+		let box = studio.writing?.image == shot.id ? studio.writing?.box : nil
+		return VStack(alignment: .leading, spacing: 4) {
+			Text(Design.plain(shot.name) + (box == nil ? ", the whole screen" : ", the box")).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
+			Draft(pulse: model.pulse, hint: "Comment on the whole screen, or drag a box on it first", deep: 0)
+			if !studio.tasking {
+				Text("Tasks are off for this project, so there is no AI comment").font(.system(size: 10)).foregroundStyle(Ink.warn)
+			}
+			HStack(spacing: 2) {
+				actions(shot)
+				Spacer(minLength: 4)
+				Icon(name: "paperplane", tip: "Send the text to the Claude Code session of this project, with this screen") {
+					aim(shot)
+					model.askDesign()
+				}
+				Pill(title: "Comment", on: false) {
+					aim(shot)
+					studio.pin(false)
+				}
+				.tip("Keep the comment on the screen, without a task")
+				Pill(title: "AI Comment", on: studio.tasking) {
+					aim(shot)
+					studio.pin(true)
+				}
+				.tip(studio.tasking ? "Keep the comment and store it as a task" : "Tasks are off for this project: slyed project on tasks turns them on")
+			}
+		}
+		.modifier(Composer(deep: 0))
+		.frame(maxWidth: 620)
+		.frame(maxWidth: .infinity)
+	}
+
 	func tools(_ shot: Shot) -> some View {
 		HStack(spacing: 2) {
-			Icon(name: "text.bubble", size: 10, tip: "Comment on the whole of \(shot.name)") { write(shot, nil) }
-			Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
-			Icon(name: "tag", size: 10, tip: "Add or remove the tags of \(shot.name)") { label(Tagging(kind: .screen, id: shot.id)) }
-			Icon(name: "arrow.up.left.and.arrow.down.right", size: 10, tip: "Open \(shot.name) to select or highlight a spot") { open(shot) }
-			Icon(name: "pencil", size: 10, tip: "Rename \(shot.name)") { rename(shot) }
-			Icon(name: "trash", size: 10, tip: "Remove \(shot.name) from the board") { remove(shot) }
+			actions(shot)
 		}
 		.padding(2)
 		.background(RoundedRectangle(cornerRadius: Ink.row).fill(Ink.lift))
@@ -764,7 +815,7 @@ struct Flow: View {
 		let headed = tiles.compactMap { tile in tile.group.map { (group: $0, tile: tile) } }
 		let titles = Dictionary(headed.compactMap { one in shots.first { $0.id == one.tile.family.first }.map { ($0.id, said($0, one.group, one.tile.head.width)) } }, uniquingKeysWith: { first, _ in first })
 		let families = Dictionary(sheet.families.compactMap { family in family.first.map { ($0, family) } }, uniquingKeysWith: { first, _ in first })
-		let marks = lens.unit >= 24 || made.narrowed && lens.unit >= 12 ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + headed.map { CGRect(x: $0.tile.head.minX, y: $0.tile.head.minY, width: min($0.tile.head.width, 180), height: $0.tile.head.height) }) : []
+		let marks = studio.labels && (lens.unit >= 24 || made.narrowed && lens.unit >= 12) ? places(lit + seen.filter { one in !lit.contains { $0.join == one.join } }, Array(spots.values) + headed.map { CGRect(x: $0.tile.head.minX, y: $0.tile.head.minY, width: min($0.tile.head.width, 180), height: $0.tile.head.height) }) : []
 		return ZStack(alignment: .topLeading) {
 			Rectangle().fill(Color.clear).contentShape(Rectangle()).cursor(from == nil ? .openHand : .closedHand)
 				.gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("board")).onChanged { drag in
@@ -856,7 +907,6 @@ struct Flow: View {
 						.onTapGesture(count: 2) { rename(shot) }
 				}
 				Spacer(minLength: 8)
-				tools(shot)
 			}
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 6) {
@@ -893,9 +943,6 @@ struct Flow: View {
 					.contextMenu { menu(shot) }
 					.id(shot.id)
 					.offset(x: spot.minX, y: spot.minY)
-				if let writing = studio.writing, writing.image == shot.id {
-					written(writing, spot, box.size)
-				}
 				if let on = studio.tagging, !on.listed, on.kind == .screen, on.id == shot.id {
 					floating(spot, box.size) { Tagger(studio: studio, on: on) }
 						.id(on.id)
@@ -922,6 +969,7 @@ struct Flow: View {
 						stage(shot)
 						arrow("chevron.right", "Next screen, →", 1, deck.count)
 					}
+					dock(shot)
 				}
 			} else {
 				vacant(size)
@@ -939,6 +987,7 @@ struct Flow: View {
 						.onHover { reading = $0 }
 				}
 			}
+			.overlay(alignment: .bottomTrailing) { Magnifier(lens: lens).padding(12) }
 		}
 		.onAppear { wheel = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { wheeled($0) } }
 		.onDisappear {
