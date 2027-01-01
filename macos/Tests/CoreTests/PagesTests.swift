@@ -160,3 +160,128 @@ private func png() throws -> Data {
 	#expect(Design.match(short, "cv-default", "")?.name == "CvScreen")
 	#expect(Design.match(short, "hours-week", "") == nil)
 }
+
+@Test func aSealedScreenTypeWiresTheScreensThatOpenEachOther() throws {
+	let root = NSTemporaryDirectory() + "slyed-destinations-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	try FileManager.default.createDirectory(atPath: root + "/ui", withIntermediateDirectories: true)
+	let kept = """
+	package ui
+
+	sealed interface OverlayScreen {
+		data object Team : OverlayScreen
+		data class Web(val path: String) : OverlayScreen
+	}
+
+	fun restore(word: String): OverlayScreen? = when (word) {
+		"team" -> OverlayScreen.Team
+		else -> null
+	}
+
+	@Composable
+	fun Root(open: OverlayScreen?) {
+		var overlay by remember { mutableStateOf(open) }
+		when (val o = overlay) {
+			OverlayScreen.Team -> TeamScreen(onOpenWeb = { p -> overlay = OverlayScreen.Web(p) })
+			is OverlayScreen.Web -> WebScreen(o.path)
+			null -> Home(onTeam = { overlay = OverlayScreen.Team })
+		}
+	}
+
+	@Composable
+	fun Home(onTeam: () -> Unit) {
+		Button(onClick = onTeam) { Text("Team") }
+	}
+
+	@Composable
+	fun TeamScreen(onOpenWeb: (String) -> Unit) {
+		Text("team")
+	}
+
+	@Composable
+	fun WebScreen(path: String) {
+		Text(path)
+	}
+	"""
+	try kept.write(toFile: root + "/ui/Root.kt", atomically: true, encoding: .utf8)
+	_ = Base.run("/usr/bin/git", ["init", "-q"], dir: root)
+	_ = Base.run("/usr/bin/git", ["add", "."], dir: root)
+	let found = Design.framed(root, Design.known)
+	let names = Dictionary(uniqueKeysWithValues: found.parts.map { ($0.key, $0.name) })
+	#expect(Set(found.links.map { "\(names[$0.from] ?? $0.from) \($0.label) \(names[$0.to] ?? $0.to)" }) == ["TeamScreen Web WebScreen", "Root Team TeamScreen"])
+}
+
+@Test func aWebRouterWiresTheLinksThatLeadToItsPages() throws {
+	let root = NSTemporaryDirectory() + "slyed-routes-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	try FileManager.default.createDirectory(atPath: root + "/web/src/pages", withIntermediateDirectories: true)
+	try FileManager.default.createDirectory(atPath: root + "/web/src/comp", withIntermediateDirectories: true)
+	let files = [
+		"web/src/App.svelte": "<script>\n  const routes = {\n    \"/\": {\n      component: () => import(\"@pages/HomePage.svelte\")\n    },\n    \"/news/:slug\": {\n      component: () => import(\"@pages/ArticlePage.svelte\"),\n    },\n    \"/about\": {\n      component: () => import(\"@pages/AboutPage.svelte\"),\n    }\n  }\n</script>\n",
+		"web/src/pages/HomePage.svelte": "<script>import Card from \"@comp/Card.svelte\"</script>\n<Card/>\n<a href=\"/about\">About</a>\n",
+		"web/src/pages/ArticlePage.svelte": "<h1>Article</h1>\n",
+		"web/src/pages/AboutPage.svelte": "<a href=\"/\">Home</a>\n",
+		"web/src/comp/Card.svelte": "<a href=\"/news/{article.slug}\">Read</a>\n<a href=\"https://example.com/about\">out</a>\n",
+	]
+	for (path, text) in files { try text.write(toFile: root + "/" + path, atomically: true, encoding: .utf8) }
+	_ = Base.run("/usr/bin/git", ["init", "-q"], dir: root)
+	_ = Base.run("/usr/bin/git", ["add", "."], dir: root)
+	let parts = ["HomePage": "web/src/pages/HomePage.svelte", "ArticlePage": "web/src/pages/ArticlePage.svelte", "AboutPage": "web/src/pages/AboutPage.svelte", "Card": "web/src/comp/Card.svelte"].map { Design.Part(key: "f:" + $0.key, name: $0.key, path: $0.value, line: 1, symbol: false) }
+	let sources = Dictionary(uniqueKeysWithValues: parts.map { ($0.key, files[$0.path] ?? "") })
+	#expect(Set(Design.routed(root, parts, sources).map { "\($0.from) \($0.label) \($0.to)" }) == ["f:HomePage /about f:AboutPage", "f:AboutPage / f:HomePage", "f:Card /news/:slug f:ArticlePage"])
+}
+
+@Test func aComponentIsUsedWhereItsTagOpensUnderItsNameOrItsImportedName() {
+	let hero = "<script>\n  import Canvas from \"@comp/canvas/Constellation.svelte\";\n  const {theme} = getContext<AppThemeContext>('app-theme')\n</script>\n<Canvas/>\n<Footer>\n"
+	#expect(Design.opens(hero, ["Constellation"]))
+	#expect(Design.opens(hero, ["Footer"]))
+	#expect(!Design.opens(hero, ["App"]))
+}
+
+@Test func anEnumOfTabsWiresTheTabsAndTheStepsTakenInsideThem() throws {
+	let root = NSTemporaryDirectory() + "slyed-tabs-\(getpid())-\(UInt32.random(in: 0..<100000))"
+	defer { try? FileManager.default.removeItem(atPath: root) }
+	try FileManager.default.createDirectory(atPath: root + "/ui", withIntermediateDirectories: true)
+	let kept = """
+	package ui
+
+	enum class PrimaryTab { HOME, OFFICE }
+	enum class OfficeSub { ORDERS, EXPENSES, PARKING }
+
+	@Composable
+	fun Root() {
+		var tab by remember { mutableStateOf(PrimaryTab.HOME) }
+		var sub by remember { mutableStateOf(OfficeSub.ORDERS) }
+		when (tab) {
+			PrimaryTab.HOME -> HomeScreen(onParking = { tab = PrimaryTab.OFFICE; sub = OfficeSub.PARKING })
+			PrimaryTab.OFFICE -> when (sub) {
+				OfficeSub.ORDERS, OfficeSub.EXPENSES -> ui.office.ExpensesScreen(
+					onBack = { tab = PrimaryTab.HOME },
+				)
+				OfficeSub.PARKING -> ParkingScreen()
+			}
+		}
+	}
+
+	@Composable
+	fun HomeScreen(onParking: () -> Unit) {
+		Text("home")
+	}
+
+	@Composable
+	fun ExpensesScreen(onBack: () -> Unit) {
+		Text("expenses")
+	}
+
+	@Composable
+	fun ParkingScreen() {
+		Text("parking")
+	}
+	"""
+	try kept.write(toFile: root + "/ui/Root.kt", atomically: true, encoding: .utf8)
+	_ = Base.run("/usr/bin/git", ["init", "-q"], dir: root)
+	_ = Base.run("/usr/bin/git", ["add", "."], dir: root)
+	let found = Design.framed(root, Design.known)
+	let names = Dictionary(uniqueKeysWithValues: found.parts.map { ($0.key, $0.name) })
+	#expect(Set(found.links.map { "\(names[$0.from] ?? $0.from) \($0.label) \(names[$0.to] ?? $0.to)" }) == ["HomeScreen PARKING ParkingScreen", "ExpensesScreen HOME HomeScreen", "Root HOME HomeScreen", "Root ORDERS ExpensesScreen"])
+}

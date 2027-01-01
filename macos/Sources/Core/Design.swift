@@ -297,7 +297,7 @@ public enum Design {
 		return whole
 	}
 
-	static func drawing(_ store: Store, _ project: Int, _ root: String) -> (parts: [Part], ties: [(from: String, to: String)]) {
+	static func drawing(_ store: Store, _ project: Int, _ root: String) -> (parts: [Part], ties: [(from: String, to: String)], links: [Link]) {
 		var parts: [Part] = []
 		for row in store.rows("SELECT s.id, s.name, f.path, s.line, s.signature FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.project_id = ? AND s.kind = 'type' AND f.path LIKE '%.swift' AND s.signature LIKE '%View%' ORDER BY f.path, s.line", [project]) where view(row.text(4)) {
 			parts.append(Part(key: "v:\(row.int(0))", name: row.text(1), path: row.text(2), line: row.int(3), symbol: true))
@@ -320,15 +320,22 @@ public enum Design {
 			parts.append(Part(key: "f:\(row.int(0))", name: found?.text(1) ?? (stem.hasPrefix("+") || ["index", "page", "layout"].contains(stem.lowercased()) ? folder + "/" + stem : stem), path: row.text(1), line: found?.int(2) ?? 1, symbol: found != nil))
 		}
 		let files = Set(parts.filter { $0.key.hasPrefix("f:") }.map(\.key))
+		let sources = Dictionary(uniqueKeysWithValues: parts.filter { $0.key.hasPrefix("f:") }.map { ($0.key, root.isEmpty ? "" : Base.read(root + "/" + $0.path)) })
+		let tags = Dictionary(uniqueKeysWithValues: parts.filter { $0.key.hasPrefix("f:") }.map { ($0.key, Set([$0.name, ((($0.path as NSString).lastPathComponent as NSString).deletingPathExtension)])) })
 		for row in store.rows("SELECT from_id, to_id FROM file_links WHERE project_id = ? AND (refs > 0 OR imports > 0)", [project]) where row.int(0) != row.int(1) && files.contains("f:\(row.int(0))") && files.contains("f:\(row.int(1))") {
+			// A component uses another where its markup opens the other's tag; a name that only appears in a word or a string is no use.
+			let text = sources["f:\(row.int(0))"] ?? ""
+			guard text.isEmpty || opens(text, tags["f:\(row.int(1))"] ?? []) else { continue }
 			ties.append(("f:\(row.int(0))", "f:\(row.int(1))"))
 		}
 		let framed = framed(root, known)
 		let held = Set(parts.map(\.id))
 		parts += framed.parts.filter { !held.contains($0.id) }
 		ties += framed.ties
+		let links = routed(root, parts.filter { $0.key.hasPrefix("f:") }, sources) + framed.links
 		var seen: Set<String> = []
-		return (parts, ties.filter { seen.insert($0.from + ">" + $0.to).inserted })
+		var went: Set<String> = []
+		return (parts, ties.filter { seen.insert($0.from + ">" + $0.to).inserted }, links.filter { $0.from != $0.to && went.insert($0.from + ">" + $0.to + ">" + $0.label).inserted })
 	}
 
 	static func match(_ parts: [Part], _ name: String, _ note: String) -> Part? {
@@ -364,7 +371,7 @@ public enum Design {
 
 	@discardableResult
 	static func mirror(_ graph: GraphStore, _ store: Store, _ project: Int, _ root: String, who: String) -> Int? {
-		let (parts, ties) = drawing(store, project, root)
+		let (parts, ties, routes) = drawing(store, project, root)
 		let into = Set(ties.map(\.to))
 		let out = Set(ties.map(\.from))
 		let roots = Set(parts.filter { out.contains($0.key) && !into.contains($0.key) }.map(\.key))
@@ -408,7 +415,10 @@ public enum Design {
 			newest[one.screen] = (one.image, one.at)
 		}
 		let current = drawn(graph, project, "screen")
-		let places = Set(current.keys).union(roots.compactMap { byKey[$0]?.id }).union(newest.keys)
+		var places = Set<String>(current.keys)
+		places.formUnion(roots.compactMap { byKey[$0]?.id })
+		places.formUnion(newest.keys)
+		places.formUnion(routes.compactMap { (link: Link) -> String? in byKey[link.to]?.id })
 		var nodes: [GraphNode] = []
 		for id in places.sorted() {
 			var attrs = current[id] ?? [:]
@@ -441,10 +451,24 @@ public enum Design {
 				built[kind + ":" + from.id, default: []].insert(to.id)
 			}
 		}
+		var led: [String: Set<String>] = [:]
+		for link in routes {
+			guard let from = byKey[link.from], let to = byKey[link.to], from.id != to.id else { continue }
+			for kind in kinds(from) {
+				edges.append(GraphEdge(project, kind, from.id, "links to", "screen", to.id, path: link.label))
+				led[kind + ":" + from.id, default: []].insert(to.id + "\u{1f}" + link.label)
+			}
+		}
 		let stale = Dictionary(grouping: graph.rows("SELECT source_kind, source, target FROM edges WHERE project = $1::int AND rel = 'built from'", [project]).filter { !(built[$0.text(0) + ":" + $0.text(1)]?.contains($0.text(2)) ?? false) }, by: { $0.text(0) + "\u{1f}" + $0.text(1) })
-		let drops = stale.values.compactMap { (rows: [Row]) -> Drop? in
+		var drops = stale.values.compactMap { (rows: [Row]) -> Drop? in
 			guard let first = rows.first else { return nil }
 			return Drop(project, sourceKind: first.text(0), sources: [first.text(1)], rels: ["built from"], targetKind: "component", targets: rows.map { $0.text(2) })
+		}
+		let gone = Dictionary(grouping: graph.rows("SELECT source_kind, source, target, path FROM edges WHERE project = $1::int AND rel = 'links to'", [project]).filter { !(led[$0.text(0) + ":" + $0.text(1)]?.contains($0.text(2) + "\u{1f}" + $0.text(3)) ?? false) }, by: { $0.text(0) + "\u{1f}" + $0.text(1) })
+		drops += gone.values.compactMap { (rows: [Row]) -> Drop? in
+			guard let first = rows.first else { return nil }
+			let kept = Set(rows.map { $0.text(2) }).filter { target in led[first.text(0) + ":" + first.text(1)]?.contains { $0.hasPrefix(target + "\u{1f}") } != true }
+			return kept.isEmpty ? nil : Drop(project, sourceKind: first.text(0), sources: [first.text(1)], rels: ["links to"], targetKind: "screen", targets: kept.sorted())
 		}
 		for board in boards {
 			nodes.append(GraphNode(project, "board", board.text(1), attrs: Base.text(["kind": board.text(2), "round": board.int(3)] as Json)))
@@ -569,6 +593,19 @@ public enum Design {
 		return shown.filter { $0.screen == screen && $0.image != image && made.contains($0.image) }.map(\.image).max()
 	}
 
+	/// Whether the markup opens a tag of one of the names, or of the name the file imports it under: `import Canvas from "./Constellation.svelte"` opens `<Canvas`.
+	static func opens(_ text: String, _ names: Set<String>) -> Bool {
+		let whole = NSRange(text.startIndex..., in: text)
+		var called = names
+		for name in names where !name.contains("/") {
+			let imported = try? NSRegularExpression(pattern: "import\\s+(\\w+)\\s+from\\s+[\"'][^\"']*\\b" + NSRegularExpression.escapedPattern(for: name) + "\\.(?:svelte|vue|tsx|jsx)[\"']")
+			imported?.matches(in: text, range: whole).forEach { if let span = Range($0.range(at: 1), in: text) { called.insert(String(text[span])) } }
+		}
+		return called.contains { name in
+			(try? NSRegularExpression(pattern: "<" + NSRegularExpression.escapedPattern(for: name) + "[\\s/>]"))?.firstMatch(in: text, range: whole) != nil
+		}
+	}
+
 	static func tree(_ graph: GraphStore, _ project: Int) -> [Json] {
 		let known = drawn(graph, project, "screen")
 		let parts = drawn(graph, project, "component")
@@ -576,8 +613,11 @@ public enum Design {
 		let shown = Dictionary(grouping: shows(graph, project), by: \.screen)
 		let built = Dictionary(grouping: graph.rows("SELECT source_kind, source, target FROM edges WHERE project = $1::int AND rel = 'built from' ORDER BY seq", [project]), by: { $0.text(0) + ":" + $0.text(1) })
 		let changes = Dictionary(uniqueKeysWithValues: graph.rows("SELECT id, count(*) FROM revisions WHERE project = $1::int AND kind = 'screen' AND change -> 'attrs' ->> 'image' IS DISTINCT FROM change -> 'was' ->> 'image' GROUP BY id", [project]).map { ($0.text(0), $0.int(1)) })
-		return known.keys.sorted().compactMap { id in
-			guard shown[id] != nil || built["screen:" + id] != nil else { return nil }
+		let leading = Dictionary(grouping: graph.rows("SELECT source_kind, source, target, path FROM edges WHERE project = $1::int AND rel = 'links to' ORDER BY seq", [project]), by: { $0.text(0) + ":" + $0.text(1) })
+		let reached = Set(leading.values.flatMap { $0.map { $0.text(2) } })
+		let listed = known.keys.sorted().filter { id in shown[id] != nil || built["screen:" + id] != nil || leading["screen:" + id] != nil || reached.contains(id) }
+		var orders: [String: [String]] = [:]
+		for id in listed {
 			var queue = (built["screen:" + id] ?? []).map { $0.text(2) }
 			var seen: Set<String> = []
 			var order: [String] = []
@@ -590,7 +630,32 @@ public enum Design {
 					queue += (built["component:" + one] ?? []).map { $0.text(2) }
 				}
 			}
-			var found: Json = ["screen": id, "name": known[id]?["name"] as? String ?? id, "path": known[id]?["path"] as? String ?? "", "line": known[id]?["line"] as? Int ?? 0, "shows": (shown[id] ?? []).map(\.image), "target": known[id]?["target"] as? String ?? "", "images": shown[id]?.count ?? 0, "revisions": changes[id] ?? 0, "components": order.map { parts[$0]?["name"] as? String ?? $0 }]
+			orders[id] = order
+		}
+		// A component that most screens are built from is the chrome around them, a footer or a menu: its links lead from everywhere, so they are drawn from no screen.
+		// Only the screens no other screen is built from count, the pages, so the sections of a page do not lower the share.
+		let inner = Set(orders.values.flatMap { $0 })
+		let tops = listed.filter { !inner.contains($0) }
+		var reach: [String: Int] = [:]
+		for id in tops { for one in orders[id] ?? [] where leading["component:" + one] != nil { reach[one, default: 0] += 1 } }
+		let chrome = Set(reach.filter { $0.value >= max(3, tops.count / 3) }.keys)
+		return listed.map { id in
+			let order = orders[id] ?? []
+			var found: Json = ["screen": id, "name": known[id]?["name"] as? String ?? id, "path": known[id]?["path"] as? String ?? "", "line": known[id]?["line"] as? Int ?? 0, "shows": (shown[id] ?? []).map(\.image), "target": known[id]?["target"] as? String ?? "", "images": shown[id]?.count ?? 0, "revisions": changes[id] ?? 0, "components": order.map { parts[$0]?["name"] as? String ?? $0 }, "uses": (built["screen:" + id] ?? []).map { parts[$0.text(2)]?["name"] as? String ?? $0.text(2) }]
+			// A link leads from the screen itself or from any component it is built from, so a link inside a card of a list leads from every screen that shows the list; a component with a picture of its own is a tile of its own and keeps its links.
+			var went: Set<String> = []
+			var held: [String] = []
+			var walk = (built["screen:" + id] ?? []).map { $0.text(2) }
+			var met: Set<String> = []
+			while let one = walk.popLast() {
+				guard met.insert(one).inserted, !chrome.contains(one), shown[one] == nil else { continue }
+				held.append(one)
+				walk += (built["component:" + one] ?? []).map { $0.text(2) }
+			}
+			found["links"] = ((leading["screen:" + id] ?? []) + held.flatMap { leading["component:" + $0] ?? [] }).compactMap { row -> Json? in
+				guard row.text(2) != id, went.insert(row.text(2) + "\u{1f}" + row.text(3)).inserted else { return nil }
+				return ["to": row.text(2), "label": row.text(3)]
+			}
 			if let image = known[id]?["image"] as? Int, let one = shown[id]?.first(where: { $0.image == image }) {
 				found["image"] = image
 				found["round"] = one.round

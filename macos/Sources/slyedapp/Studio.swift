@@ -1,49 +1,52 @@
 import AppKit
 import Core
 import SwiftUI
+import Observation
 
-final class Studio: ObservableObject {
+@Observable final class Studio {
 	static let takes = ["palette", "type", "layout", "motion", "components"]
 	static let starters = ["flag", "todo", "question", "blocker"]
-	@Published var store = ""
-	@Published var boards: [Mood] = []
-	@Published var shots: [Shot] = []
-	@Published var concepts: [Concept] = []
-	@Published var board = 0
-	@Published var part = "flow" {
+	var store = ""
+	var boards: [Mood] = []
+	var shots: [Shot] = []
+	var concepts: [Concept] = []
+	var board = 0
+	var part = "flow" {
 		didSet { if part != oldValue { shut() } }
 	}
-	@Published var at = -1
-	@Published var picked: Set<Int> = []
-	@Published var zoom = 150.0
-	@Published var opened = 0 {
+	var at = -1
+	var picked: Set<Int> = []
+	var zoom = 150.0
+	var opened = 0 {
 		didSet { if opened != oldValue { shut() } }
 	}
-	@Published var region: CGRect?
-	@Published var concept = 0
-	@Published var compare: Set<Int> = []
-	@Published var look = Look()
-	@Published var busy = ""
-	@Published var joins: [Join] = []
-	@Published var tool = "box"
-	@Published var live = false
-	@Published var tied: [Int: Tie] = [:]
-	@Published var flows: [Int: [Design.Flow]] = [:]
-	@Published var groups: [Int: [Design.Group]] = [:]
-	@Published var lit: Set<Int> = []
-	@Published var query = ""
-	@Published var folded = false
-	@Published var states = true
-	@Published var labels = true
-	@Published var hunting = false
-	@Published var writing: Writing?
-	@Published var boxing = 0
-	@Published var tagging: Tagging?
-	@Published var against = 0
-	@Published var naming = ""
-	@Published var linking = false
-	@Published var marked: Set<String> = []
-	@Published var tasking = true
+	var region: CGRect?
+	var concept = 0
+	var compare: Set<Int> = []
+	var look = Look()
+	var busy = ""
+	var joins: [Join] = []
+	// The links the code wires between screens: a route or destination one opens, and a component one is built from.
+	var coded: [Join] = []
+	var tool = "box"
+	var live = false
+	var tied: [Int: Tie] = [:]
+	var flows: [Int: [Design.Flow]] = [:]
+	var groups: [Int: [Design.Group]] = [:]
+	var lit: Set<Int> = []
+	var query = ""
+	var folded = false
+	var states = true
+	var labels = true
+	var hunting = false
+	var writing: Writing?
+	var boxing = 0
+	var tagging: Tagging?
+	var against = 0
+	var naming = ""
+	var linking = false
+	var marked: Set<String> = []
+	var tasking = true
 	var edit: ([String]) -> Void = { _ in }
 	let lens = Lens()
 	var leaves: [Int: Leaf] = [:]
@@ -308,17 +311,29 @@ final class Studio: ObservableObject {
 		dir.isEmpty ? root : dir
 	}
 
-	static func read(_ dir: String) -> (root: String, tied: [Int: Tie]) {
+	static func read(_ dir: String) -> (root: String, tied: [Int: Tie], coded: [Join]) {
 		let first = String(decoding: git(dir, ["worktree", "list", "--porcelain"]).out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
 		let root = first.hasPrefix("worktree ") ? String(first.dropFirst(9)) : dir
 		let linked = (try? JSONSerialization.jsonObject(with: call(NSHomeDirectory() + "/.local/bin/slyed", ["design", "graph", "--json"], dir: root).out)) as? [[String: Any]] ?? []
 		var code: [Int: Tie] = [:]
+		let pictured = Dictionary(linked.compactMap { tree in (tree["image"] as? Int).map { (tree["screen"] as? String ?? "", $0) } }, uniquingKeysWith: { first, _ in first })
+		let called = Dictionary(linked.compactMap { tree in (tree["image"] as? Int).map { (tree["name"] as? String ?? "", $0) } }, uniquingKeysWith: { first, _ in first })
+		var wired: [Join] = []
+		for tree in linked {
+			guard let image = tree["image"] as? Int else { continue }
+			for link in tree["links"] as? [[String: Any]] ?? [] {
+				if let to = pictured[link["to"] as? String ?? ""], to != image { wired.append(Join(from: image, to: to, label: link["label"] as? String ?? "")) }
+			}
+			for name in tree["uses"] as? [String] ?? [] {
+				if let to = called[name], to != image { wired.append(Join(from: image, to: to, label: "uses")) }
+			}
+		}
 		for tree in linked where !(tree["path"] as? String ?? "").isEmpty {
 			let screen = tree["screen"] as? String ?? ""
 			for image in tree["shows"] as? [Int] ?? [] {
 				code[image] = Tie(screen: screen, name: tree["name"] as? String ?? screen, path: tree["path"] as? String ?? "", line: tree["line"] as? Int ?? 0)
 			}
 		}
-		return (root, code)
+		return (root, code, Array(Set(wired)).sorted { ($0.from, $0.to, $0.label) < ($1.from, $1.to, $1.label) })
 	}
 }

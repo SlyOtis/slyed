@@ -4,11 +4,12 @@ import SwiftUI
 import Chrome
 
 struct Flow: View {
-	@ObservedObject var model: Model
-	@ObservedObject var studio: Studio
+	var model: Model
+	var studio: Studio
 	@ObservedObject var lens: Lens
 	@State private var held: [Int] = []
 	@State private var pulled = CGSize.zero
+	@State private var guides: [Guide] = []
 	@State private var from: CGSize?
 	@State private var over = 0
 	@State private var wire: (from: Int, to: CGPoint)?
@@ -65,7 +66,8 @@ struct Flow: View {
 		let lit = studio.isolated
 		let narrowed = studio.narrowed
 		var shots = studio.shown
-		var joins = studio.joins
+		let stored = Set(studio.joins)
+		var joins = studio.joins + studio.coded.filter { !stored.contains($0) }
 		var tints: [Join: Int] = [:]
 		if narrowed {
 			let chart = studio.chart
@@ -290,28 +292,57 @@ struct Flow: View {
 		return CGSize(width: by.width + (spot.x - tile.frame.minX) / lens.unit, height: by.height + (spot.y - tile.frame.minY) / lens.unit)
 	}
 
+	struct Guide: Hashable {
+		let from: CGPoint
+		let to: CGPoint
+	}
+
+	// Smart guides as Figma draws them: a screen being dragged snaps its edges and centre to those of the screens around it
+	// when they come within a few points, and a line shows each alignment it holds.
+	func snap(_ ids: [Int], _ rest: [Int: CGRect], _ by: CGSize) -> (CGSize, [Guide]) {
+		guard let lead = ids.first.flatMap({ rest[$0] })?.offsetBy(dx: by.width, dy: by.height) else { return (by, []) }
+		let others = rest.filter { !ids.contains($0.key) }.map(\.value)
+		let reach = 6 / lens.unit
+		func near(_ mine: [CGFloat], _ theirs: (CGRect) -> [CGFloat]) -> CGFloat? {
+			var best: CGFloat?
+			for other in others {
+				for a in mine {
+					for b in theirs(other) where abs(b - a) <= reach && abs(b - a) < abs(best ?? .infinity) {
+						best = b - a
+					}
+				}
+			}
+			return best
+		}
+		let dx = near([lead.minX, lead.midX, lead.maxX]) { [$0.minX, $0.midX, $0.maxX] } ?? 0
+		let dy = near([lead.minY, lead.midY, lead.maxY]) { [$0.minY, $0.midY, $0.maxY] } ?? 0
+		let held = lead.offsetBy(dx: dx, dy: dy)
+		var lines: [Guide] = []
+		let tiny = 0.5 / lens.unit
+		for other in others {
+			for x in [held.minX, held.midX, held.maxX] where [other.minX, other.midX, other.maxX].contains(where: { abs($0 - x) < tiny }) {
+				lines.append(Guide(from: CGPoint(x: x, y: min(held.minY, other.minY)), to: CGPoint(x: x, y: max(held.maxY, other.maxY))))
+			}
+			for y in [held.minY, held.midY, held.maxY] where [other.minY, other.midY, other.maxY].contains(where: { abs($0 - y) < tiny }) {
+				lines.append(Guide(from: CGPoint(x: min(held.minX, other.minX), y: y), to: CGPoint(x: max(held.maxX, other.maxX), y: y)))
+			}
+		}
+		return (CGSize(width: by.width + dx, height: by.height + dy), lines)
+	}
+
 	func pull(_ ids: [Int], _ rest: [Int: CGRect]) -> some Gesture {
 		DragGesture(minimumDistance: 3, coordinateSpace: .named("board")).onChanged { drag in
 			held = ids
-			pulled = CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit)
+			(pulled, guides) = snap(ids, rest, CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit))
 		}.onEnded { drag in
-			let by = land(ids, rest, CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit))
+			let by = land(ids, rest, snap(ids, rest, CGSize(width: drag.translation.width / lens.unit, height: drag.translation.height / lens.unit)).0)
+			guides = []
 			for id in ids {
 				guard let spot = rest[id] else { continue }
 				studio.place(id, CGPoint(x: spot.minX + by.width, y: spot.minY + by.height))
 			}
 			held = []
 			pulled = .zero
-		}
-	}
-
-	func frames(_ tiles: [Tile]) -> some View {
-		ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in
-			RoundedRectangle(cornerRadius: Ink.card).fill(Ink.tile)
-				.overlay(RoundedRectangle(cornerRadius: Ink.card).strokeBorder(Ink.line, lineWidth: 1))
-				.frame(width: tile.frame.width, height: tile.frame.height)
-				.offset(x: tile.frame.minX, y: tile.frame.minY)
-				.allowsHitTesting(false)
 		}
 	}
 
@@ -428,12 +459,13 @@ struct Flow: View {
 			.opacity(look.strength)
 			.fixedSize()
 			.contentShape(Capsule())
-			.cursor(.pointingHand)
+			.cursor(studio.joins.contains(join) ? .pointingHand : .arrow)
 			.onTapGesture {
+				guard studio.joins.contains(join) else { return }
 				chosen = join
 				label = join.label
 			}
-			.tip("\(name(join.from)) to \(name(join.to)): click to relabel or remove")
+			.tip(studio.joins.contains(join) ? "\(name(join.from)) to \(name(join.to)): click to relabel or remove" : "\(name(join.from)) to \(name(join.to)): " + (join.label == "uses" ? "built from it in the code" : "the code opens it at " + join.label))
 			.position(at)
 	}
 
@@ -929,8 +961,11 @@ struct Flow: View {
 				states.append(join)
 			}
 		}
+		let drawnByHand = Set(studio.joins)
+		// What a screen is built from is drawn quiet beside the links that lead from it to another screen.
 		func look(_ join: Join) -> (tint: Color, strength: Double) {
-			(made.tints[join].map(Legend.tone) ?? Ink.accent, seeking && !warm.contains(join) ? 0.15 : 1)
+			let built = join.label == "uses" && !drawnByHand.contains(join)
+			return (made.tints[join].map(Legend.tone) ?? (built ? Ink.dim : Ink.accent), seeking && !warm.contains(join) ? 0.15 : built ? 0.5 : 1)
 		}
 		let lines = Atlas.curves(plain, spots) + Atlas.curves(states, spots)
 		let lit = lines.filter { active.contains($0.join.from) || active.contains($0.join.to) || chosen == $0.join }
@@ -954,7 +989,6 @@ struct Flow: View {
 					studio.unname("screen ", "head ")
 					studio.boxing = 0
 				}
-			frames(tiles)
 			strokes(seen.filter { one in !lit.contains { $0.join == one.join } }, false, look)
 			ForEach(shots) { shot in
 				if let spot = spots[shot.id], window.intersects(spot) || held.contains(shot.id) || shot.id == wire?.from {
@@ -967,6 +1001,17 @@ struct Flow: View {
 					.opacity(hot.map { found in one.group.screens.contains { found.contains($0) } } == false ? 0.3 : 1)
 			}
 			strokes(lit, true, look)
+			if !guides.isEmpty {
+				Canvas { context, _ in
+					var path = Path()
+					for guide in guides {
+						path.move(to: CGPoint(x: guide.from.x * lens.unit + lens.pan.width, y: guide.from.y * lens.unit + lens.pan.height))
+						path.addLine(to: CGPoint(x: guide.to.x * lens.unit + lens.pan.width, y: guide.to.y * lens.unit + lens.pan.height))
+					}
+					context.stroke(path, with: .color(Color(nsColor: Sheet.tone(0xf24822))), lineWidth: 1)
+				}
+				.allowsHitTesting(false)
+			}
 			if let wire, let spot = spots[wire.from] {
 				Canvas { context, _ in
 					let line = Atlas.curve(CGPoint(x: spot.maxX, y: spot.midY), .right, wire.to, .left)
@@ -1015,6 +1060,10 @@ struct Flow: View {
 		.onChange(of: key) { _, _ in if lens.framed != key { fit(world) } }
 		.onChange(of: studio.folded) { _, _ in if !lens.moved { fit(world) } }
 		.onChange(of: lens.wanted) { _, _ in fit(world) }
+		.onChange(of: lens.aimed) { _, _ in
+			guard let spot = world[selected] else { return fit(world) }
+			lens.show(bounds([spot]), side)
+		}
 		.onChange(of: chosen) { _, now in studio.linking = now != nil }
 		.onChange(of: studio.linking) { _, on in if !on { chosen = nil } }
 	}
