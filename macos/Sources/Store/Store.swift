@@ -1502,6 +1502,14 @@ public final class Store {
 			at TEXT NOT NULL,
 			UNIQUE (image_id, rev)
 		);
+		""",
+		"""
+		CREATE TABLE memory_heat (
+			record_id INTEGER PRIMARY KEY REFERENCES memory_records(id) ON DELETE CASCADE,
+			surfaced INTEGER NOT NULL DEFAULT 0,
+			cited INTEGER NOT NULL DEFAULT 0,
+			at TEXT NOT NULL
+		);
 		"""
 	]
 
@@ -2795,6 +2803,14 @@ public final class Store {
 			at timestamptz NOT NULL,
 			UNIQUE (image_id, rev)
 		)
+		""",
+		"""
+		CREATE TABLE memory_heat (
+			record_id bigint PRIMARY KEY REFERENCES memory_records(id) ON DELETE CASCADE,
+			surfaced bigint NOT NULL DEFAULT 0,
+			cited bigint NOT NULL DEFAULT 0,
+			at timestamptz NOT NULL
+		)
 		"""
 	]
 
@@ -2829,7 +2845,7 @@ public final class Store {
 		FileHandle.standardError.write(Data("store: \(path) is at step \(at) and this build knows \(knows); \(way)\n".utf8))
 	}
 
-	public static let copied = ["projects", "project_systems", "project_rules", "project_facts", "files", "symbol_keys", "symbols", "dependencies", "imports", "refs", "literals", "index_runs", "index_run_files", "index_run_uses", "symbol_uses", "file_uses", "dir_uses", "file_links", "file_pairs", "dependency_uses", "literal_uses", "commits", "blobs", "trees", "blob_symbols", "parse_cache", "recurrences", "recurrence_uses", "doc_baselines", "tasks", "task_revisions", "task_board_revisions", "task_events", "questions", "task_sections", "task_notes", "task_changes", "task_change_symbols", "task_steps", "task_gates", "task_outcomes", "task_outcome_models", "task_contexts", "plans", "plan_nodes", "solutions", "task_accepts", "task_properties", "task_property_blobs", "task_suites", "task_schedules", "reviews", "review_changes", "review_comments", "review_hunks", "review_watches", "review_focus", "review_groups", "review_group_hunks", "review_reminders", "memory_records", "memory_candidates", "memory_modes", "memory_private", "memory_proofs", "links", "search", "vectors", "packs", "evaluations", "evaluation_runs", "changelog_targets", "changelog_entries", "changelog_lines", "design_boards", "design_images", "design_pins", "design_links", "design_flows", "design_concepts", "design_ledger", "design_rules", "scout_sources", "scout_items", "scout_scores", "scout_runs", "pulls", "pull_items", "pull_files", "improve_runs", "improve_findings", "hosts", "settings", "legacy_files", "feeds"]
+	public static let copied = ["projects", "project_systems", "project_rules", "project_facts", "files", "symbol_keys", "symbols", "dependencies", "imports", "refs", "literals", "index_runs", "index_run_files", "index_run_uses", "symbol_uses", "file_uses", "dir_uses", "file_links", "file_pairs", "dependency_uses", "literal_uses", "commits", "blobs", "trees", "blob_symbols", "parse_cache", "recurrences", "recurrence_uses", "doc_baselines", "tasks", "task_revisions", "task_board_revisions", "task_events", "questions", "task_sections", "task_notes", "task_changes", "task_change_symbols", "task_steps", "task_gates", "task_outcomes", "task_outcome_models", "task_contexts", "plans", "plan_nodes", "solutions", "task_accepts", "task_properties", "task_property_blobs", "task_suites", "task_schedules", "reviews", "review_changes", "review_comments", "review_hunks", "review_watches", "review_focus", "review_groups", "review_group_hunks", "review_reminders", "memory_records", "memory_candidates", "memory_modes", "memory_private", "memory_proofs", "memory_heat", "links", "search", "vectors", "packs", "evaluations", "evaluation_runs", "changelog_targets", "changelog_entries", "changelog_lines", "design_boards", "design_images", "design_pins", "design_links", "design_flows", "design_concepts", "design_ledger", "design_rules", "scout_sources", "scout_items", "scout_scores", "scout_runs", "pulls", "pull_items", "pull_files", "improve_runs", "improve_findings", "hosts", "settings", "legacy_files", "feeds"]
 
 	public static func cluster(_ path: String) -> String? {
 		if live(path) {

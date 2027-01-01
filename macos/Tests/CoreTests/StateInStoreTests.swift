@@ -208,8 +208,8 @@ private let sample: Json = ["branch": "main", "gate": "just test", "expire": 14,
 @Test(.enabled(if: sqliteStore)) func theScoutStepKeepsOnlyTheItemsSomeoneTouchedAndMovesTheRestIntoTheFeed() throws {
 	let path = NSTemporaryDirectory() + "slycbar-scout-\(getpid())-\(UInt32.random(in: 0..<100000)).db"
 	defer { ["", "-wal", "-shm"].forEach { try? FileManager.default.removeItem(atPath: path + $0) } }
-	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(3 + 11))))
-	#expect(before.version == Store.migrations.count - 3 - 11)
+	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(3 + 12))))
+	#expect(before.version == Store.migrations.count - 3 - 12)
 	func item(_ key: String, _ score: Int, mark: String = "", note: String = "", image: String = "") -> Int {
 		return before.rows("INSERT INTO scout_items (key, source, kind, title, url, link, image, score, description, language, topics, readme, hash, mark, note, first_seen, last_seen) VALUES (?, 's', 'repo', ?, 'u', '', ?, ?, 'd', 'Go', 'x,y', 'r', '', ?, ?, 'f', 'l') RETURNING id", [key, key, image, score, mark, note]).first?.int(0) ?? 0
 	}

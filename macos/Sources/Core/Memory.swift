@@ -639,6 +639,13 @@ public enum Memory {
 		}
 		guard !pool.isEmpty else { return [] }
 		let total = Double(pool.count)
+		let warm = warmth(store)
+		func lift(_ row: Row, _ score: Double) -> Double {
+			score * (1 + 0.05 * Double(Swift.min(warm[row.id] ?? 0, 4)))
+		}
+		func before(_ a: Hit, _ b: Hit) -> Bool {
+			a.score != b.score ? a.score > b.score : (warm[a.row.id] ?? 0) != (warm[b.row.id] ?? 0) ? (warm[a.row.id] ?? 0) > (warm[b.row.id] ?? 0) : a.row.t > b.row.t
+		}
 		if strong {
 			func stems(_ text: String) -> Set<String> {
 				Set(terms(text, Int.max).map { $0.count > 4 && $0.hasSuffix("s") && !$0.hasSuffix("ss") ? String($0.dropLast()) : $0 })
@@ -659,9 +666,9 @@ public enum Memory {
 					.filter { $0 / whole >= 0.5 }
 					.max()
 				guard let best, best >= min else { continue }
-				strongest.append(Hit(row: item, score: (best * 10).rounded() / 10, via: nil))
+				strongest.append(Hit(row: item, score: (lift(item, best) * 10).rounded() / 10, via: nil))
 			}
-			return Array(strongest.sorted { $0.score != $1.score ? $0.score > $1.score : $0.row.t > $1.row.t }.prefix(top))
+			return Array(strongest.sorted(by: before).prefix(top))
 		}
 		var matched: [(at: Int, h: [Int])] = []
 		for (at, item) in pool.enumerated() {
@@ -732,10 +739,9 @@ public enum Memory {
 			}
 		}
 		var scored: [(at: Int, score: Double)] = Set(scores.keys).union(extra.keys).map { at in
-			(at, (((scores[at] ?? 0) + (extra[at] ?? 0)) * 10).rounded() / 10)
+			(at, (lift(pool[at], (scores[at] ?? 0) + (extra[at] ?? 0)) * 10).rounded() / 10)
 		}.filter { $0.score > min }
-		scored.sort { $0.score != $1.score ? $0.score > $1.score : pool[$0.at].t > pool[$1.at].t }
-		var hits = scored.prefix(top).map { Hit(row: pool[$0.at], score: $0.score, via: nil) }
+		var hits = scored.map { Hit(row: pool[$0.at], score: $0.score, via: nil) }.sorted(by: before).prefix(top).map { $0 }
 		if depth >= 2 {
 			var seen = Set(hits.map { $0.row.id })
 			for hit in hits {
@@ -2147,6 +2153,7 @@ public enum Memory {
 			record(input, sid, dir)
 			guard let log = input["transcript_path"] as? String, exists(log), let turn = turn(log) else { return nil }
 			Tasks.heard(turn.reply, sid, turn.uuid)
+			cite(turn.reply, sid.isEmpty ? "none" : sid, dir)
 			guard input["stop_hook_active"] as? Bool != true else { return nil }
 			let lines = turn.reply.split(separator: "\n").map(String.init).filter { $0.range(of: "^\\**Q[0-9]+[,:. ]", options: .regularExpression) != nil }
 			return asked(event, lines, sid.isEmpty ? "none" : sid, dir, hard: hard())
@@ -2187,11 +2194,32 @@ public enum Memory {
 			let seen = Set(Base.read(seenFile).split(separator: "\n").map(String.init))
 			let fresh = rank(store, scope(store, [:], dir), prompt, min: 14, strong: true).filter { !seen.contains($0.ref) && !Consent.ruled(dir, "record", $0.ref, "memory") }.prefix(2)
 			if !fresh.isEmpty {
+				heat(store, fresh.map(\.row.id), cited: false)
 				Base.write(seenFile, Base.read(seenFile) + fresh.map(\.ref).joined(separator: "\n") + "\n")
 				parts.append(String(("memory, nearest first, recalled from earlier work and possibly outdated; fresh evidence from the code wins over a record, and one that holds is named by its ref:\n" + fresh.map { String("\($0.ref)  \($0.row.q)  \($0.row.a)".prefix(240)) }.joined(separator: "\n")).prefix(3000)))
 			}
 		}
 		return context("UserPromptSubmit", parts.joined(separator: "\n\n"))
+	}
+
+	// How warm a record is, after Mneme's heat (github.com/slow-stack/mneme, MIT): how often it was recalled into a turn and
+	// how often the session then named it in its reply. A record that proved useful outranks an equal one that did not.
+	static func heat(_ store: Store, _ ids: [Int], cited: Bool) {
+		for id in Set(ids) {
+			store.exec("INSERT INTO memory_heat (record_id, surfaced, cited, at) VALUES (?, ?, ?, ?) ON CONFLICT (record_id) DO UPDATE SET surfaced = memory_heat.surfaced + excluded.surfaced, cited = memory_heat.cited + excluded.cited, at = excluded.at", [id, cited ? 0 : 1, cited ? 1 : 0, now()])
+		}
+	}
+
+	static func warmth(_ store: Store) -> [Int: Int] {
+		Dictionary(store.rows("SELECT record_id, cited FROM memory_heat WHERE cited > 0").map { ($0.int(0), $0.int(1)) }) { first, _ in first }
+	}
+
+	// The records recalled into this session that its reply names by ref.
+	static func cite(_ reply: String, _ sid: String, _ dir: String) {
+		let refs = Base.read(state + "/" + sid + ".seen").split(separator: "\n").map(String.init).filter { !$0.isEmpty && reply.contains($0) }
+		guard !refs.isEmpty, let store = Index.open() else { return }
+		let banks = scope(store, [:], dir)
+		heat(store, refs.compactMap { locate(store, $0, banks)?.id }, cited: true)
 	}
 
 	static func asked(_ event: String, _ lines: [String], _ sid: String, _ dir: String, hard: Bool = true) -> String? {

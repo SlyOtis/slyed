@@ -63,7 +63,7 @@ public struct Cluster {
 		if !created {
 			let made = Cluster.run("initdb", ["-D", data, "-U", user, "--auth-local=trust", "--auth-host=reject", "-E", "UTF8", "--locale-provider=builtin", "--locale=C.UTF-8"])
 			guard made.code == 0 else { return false }
-			let conf = "\nlisten_addresses = ''\nport = \(port)\nunix_socket_directories = '\(socket)'\nunix_socket_permissions = 0700\nmax_connections = 200\n"
+			let conf = "\nlisten_addresses = ''\nport = \(port)\nunix_socket_directories = '\(socket)'\nunix_socket_permissions = 0700\nmax_connections = 200\n" + Cluster.wal
 			guard let handle = FileHandle(forWritingAtPath: data + "/postgresql.conf") else { return false }
 			handle.seekToEndOfFile()
 			handle.write(Data(conf.utf8))
@@ -71,6 +71,9 @@ public struct Cluster {
 		}
 		return Cluster.run("pg_ctl", ["-D", data, "-l", log, "-w", "-t", "30", "start"]).code == 0 || ready
 	}
+
+	// The write ahead log a cluster keeps between checkpoints: small enough that an idle store holds little of it on disk.
+	public static let wal = "min_wal_size = 32MB\nmax_wal_size = 256MB\n"
 
 	/// Starts a cluster that exists, as it was made and whoever holds it stopped: no initdb and no change to its settings.
 	public func wake() -> Bool {

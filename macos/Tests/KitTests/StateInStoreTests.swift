@@ -33,8 +33,8 @@ private struct Scratch {
 @Test(.enabled(if: sqliteStore)) func theReviewsStepAddsItsTablesAndTheSkipColumnToAStoreAtTheStepBefore() throws {
 	let path = NSTemporaryDirectory() + "slycbar-reviews-\(getpid())-\(UInt32.random(in: 0..<100000)).db"
 	defer { ["", "-wal", "-shm"].forEach { try? FileManager.default.removeItem(atPath: path + $0) } }
-	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(7 + 11))))
-	#expect(before.version == Store.migrations.count - 7 - 11)
+	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(7 + 12))))
+	#expect(before.version == Store.migrations.count - 7 - 12)
 	#expect(!storeColumns(before, "questions").contains("skipped_at"))
 	let after = try #require(Store(path))
 	#expect(after.version == Store.migrations.count)
@@ -46,8 +46,8 @@ private struct Scratch {
 @Test(.enabled(if: sqliteStore)) func theFeedsStepAddsTheTableOfTheTrayHandOffs() throws {
 	let path = NSTemporaryDirectory() + "slycbar-feeds-\(getpid())-\(UInt32.random(in: 0..<100000)).db"
 	defer { ["", "-wal", "-shm"].forEach { try? FileManager.default.removeItem(atPath: path + $0) } }
-	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(6 + 11))))
-	#expect(before.version == Store.migrations.count - 6 - 11)
+	let before = try #require(Store(path, migrations: Array(Store.migrations.dropLast(6 + 12))))
+	#expect(before.version == Store.migrations.count - 6 - 12)
 	#expect(!storeTables(before).contains("feeds"))
 	let after = try #require(Store(path))
 	#expect(storeColumns(after, "feeds") == ["name", "body", "at"])

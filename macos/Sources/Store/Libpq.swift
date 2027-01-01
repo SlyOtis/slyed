@@ -86,7 +86,7 @@ struct Reply {
 	}
 
 	static func bytes(_ text: String) -> Data {
-		var data = Data()
+		var data = Data(capacity: text.utf8.count / 2)
 		var high: UInt8?
 		for unit in text.utf8.dropFirst(2) {
 			let digit = unit <= 57 ? unit &- 48 : unit &- 87

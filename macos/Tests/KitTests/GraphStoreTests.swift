@@ -1,7 +1,14 @@
 import Foundation
-import Store
+@testable import Store
 import Testing
 @testable import Kit
+
+@Test func byteaIsWrittenAsHexAndReadBackTheSame() {
+	let bytes = Data((0..<1_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+	#expect(GraphStore.hex(Data([0, 15, 255, 16])) == "\\x000fff10")
+	#expect(GraphStore.hex(Data()) == "\\x")
+	#expect(Reply.bytes(GraphStore.hex(bytes)) == bytes)
+}
 
 private func awaited(_ what: () -> Bool) -> Bool {
 	for _ in 0..<100 {
@@ -103,6 +110,42 @@ private func awaited(_ what: () -> Bool) -> Bool {
 
 		let second = try #require(GraphStore(home, remote: false))
 		#expect(second.rows("SELECT count(*) FROM version").first?.int(0) == 1 && second.rows("SELECT n FROM version").first?.int(0) == GraphStore.migrations.count)
+	}
+
+	@Test func theChurnStepRemovesOnlyPairsOfTheSameEdgeDroppedAndAddedInOneWrite() throws {
+		let home = clusterHome()
+		defer { clusterDiscard(home) }
+		let graph = try #require(GraphStore(home, remote: false))
+		let edge = { (what: String, target: String, at: String, commit: String) in
+			"(1, 'symbol', 'a.go#main', '\(at)', 'index', jsonb_build_object('edge', '\(what)', 'rel', 'references', 'kind', 'symbol', 'id', '\(target)'), '\(commit)')"
+		}
+		let rows = [edge("drop", "b.go#run", "2026-12-01T10:00:00Z", ""), edge("add", "b.go#run", "2026-12-01T10:00:00Z", ""),
+			edge("drop", "c.go#old", "2026-12-01T10:00:00Z", ""), edge("add", "d.go#new", "2026-12-01T10:00:00Z", ""),
+			edge("drop", "e.go#moved", "2026-12-02T10:00:00Z", "c1"), edge("add", "e.go#moved", "2026-12-02T10:00:00Z", "c2"),
+			edge("add", "f.go#late", "2026-12-03T10:00:00Z", ""), edge("drop", "f.go#late", "2026-12-04T10:00:00Z", "")]
+		#expect(graph.exec("INSERT INTO revisions (project, kind, id, at, who, change, commit_sha) VALUES " + rows.joined(separator: ", ")))
+		#expect(graph.exec(GraphStore.migrations[GraphStore.migrations.count - 1]))
+		let left = graph.rows("SELECT change->>'edge', change->>'id' FROM revisions WHERE project = 1 AND kind = 'symbol' ORDER BY rev").map { $0.text(0) + " " + $0.text(1) }
+		#expect(left == ["drop c.go#old", "add d.go#new", "drop e.go#moved", "add e.go#moved", "add f.go#late", "drop f.go#late"])
+		#expect(!graph.exec("DELETE FROM revisions"))
+	}
+
+	@Test func anEdgeDroppedAndAddedAgainUnchangedWritesNoRevision() throws {
+		let home = clusterHome()
+		defer { clusterDiscard(home) }
+		let graph = try #require(GraphStore(home, remote: false))
+		let kept = GraphEdge(1, "symbol", "a.go#main", "references", "symbol", "b.go#run", path: "a.go")
+		let gone = GraphEdge(1, "symbol", "a.go#main", "references", "symbol", "c.go#old", path: "a.go")
+		#expect(graph.write(add: [kept, gone]))
+		let before = graph.counts().revisions
+		let drop = Drop(1, sourceKind: "symbol", sources: ["a.go#main"], rels: ["references"])
+		#expect(graph.write(drop: [drop], add: [kept]))
+		let made = graph.rows("SELECT change->>'edge', change->>'id' FROM revisions WHERE rev > (SELECT max(rev) FROM revisions) - $1::int ORDER BY rev", [graph.counts().revisions - before])
+		#expect(made.map { $0.text(0) + " " + $0.text(1) } == ["drop a.go#c.go#old"])
+		#expect(graph.rows("SELECT target FROM edges WHERE project = 1 ORDER BY target").map { $0.text(0) } == ["a.go#b.go#run"])
+		let moved = GraphEdge(1, "symbol", "a.go#main", "references", "symbol", "b.go#run", path: "a.go", commit: "c2")
+		#expect(graph.write(drop: [drop], add: [moved]))
+		#expect(graph.rows("SELECT commit_sha FROM edges WHERE project = 1").map { $0.text(0) } == ["c2"])
 	}
 
 	@Test func linksOfTheOldStoreAreImportedOnceAsEdgesWithTheirEnds() throws {

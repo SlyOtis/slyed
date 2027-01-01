@@ -80,6 +80,19 @@ private func said(_ args: [String], in dir: String, store: String, claude: Strin
 	return Base.run(products + "/slyed", ["memory"] + args, dir: dir, env: Base.tools().merging(scratch) { $1 })
 }
 
+@Test func aRecordTheSessionCitedOutranksAnEqualOneThatWasOnlyRecalled() throws {
+	let store = try scratchStore()
+	let bank = Memory.Bank(nil)
+	_ = Memory.append(store, bank, [["q": "Where is the build cache kept on macOS?", "a": "Under tmp.", "k": ["cache"]] as Json, ["q": "Where is the build cache kept on Linux?", "a": "Under the home folder.", "k": ["cache"]] as Json], nil, nil)
+	let first = Memory.rank(store, [bank], "build cache kept", depth: 1)
+	#expect(first.count == 2)
+	let cold = try #require(first.last)
+	Memory.heat(store, [cold.row.id], cited: false)
+	Memory.heat(store, [cold.row.id], cited: true)
+	#expect(Memory.rank(store, [bank], "build cache kept", depth: 1).first?.row.a == cold.row.a)
+	#expect(store.rows("SELECT surfaced, cited FROM memory_heat").map { [$0.int(0), $0.int(1)] } == [[1, 1]])
+}
+
 @Test func memorySynonymsJoinTheKeywordsAndFindTheRecord() throws {
 	let store = try scratchStore()
 	let bank = Memory.Bank(nil)

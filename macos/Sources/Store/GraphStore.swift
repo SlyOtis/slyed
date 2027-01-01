@@ -201,6 +201,19 @@ public final class GraphStore {
 		""",
 		"""
 		ALTER TABLE edges ADD COLUMN IF NOT EXISTS props jsonb NOT NULL DEFAULT '{"origin": "unknown"}'
+		""",
+		"""
+		ALTER TABLE revisions DISABLE TRIGGER revisions_rows;
+		WITH churn AS (
+			SELECT project, kind, id, at, commit_sha, change ->> 'rel' AS rel, change ->> 'kind' AS target_kind, change ->> 'id' AS target
+			FROM revisions WHERE change ->> 'edge' IN ('drop', 'add')
+			GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+			HAVING count(*) FILTER (WHERE change ->> 'edge' = 'drop') = count(*) FILTER (WHERE change ->> 'edge' = 'add') AND count(*) FILTER (WHERE change ->> 'edge' = 'drop') > 0
+		)
+		DELETE FROM revisions r USING churn c
+		WHERE r.project = c.project AND r.kind = c.kind AND r.id = c.id AND r.at = c.at AND r.commit_sha = c.commit_sha AND r.change ->> 'edge' IN ('drop', 'add')
+			AND r.change ->> 'rel' = c.rel AND r.change ->> 'kind' = c.target_kind AND r.change ->> 'id' = c.target;
+		ALTER TABLE revisions ENABLE TRIGGER revisions_rows
 		"""
 	]
 
@@ -308,6 +321,13 @@ public final class GraphStore {
 				return false
 			}
 		}
+		if made.script("SELECT setting FROM pg_settings WHERE name = 'max_wal_size'").cells.first?.first.flatMap({ $0 }) != "256" {
+			for line in Cluster.wal.split(separator: "\n") {
+				let pair = line.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+				_ = made.script("ALTER SYSTEM SET \(pair[0]) = '\(pair[1])'")
+			}
+			_ = made.script("SELECT pg_reload_conf()")
+		}
 		return true
 	}
 
@@ -331,6 +351,23 @@ public final class GraphStore {
 		return fd
 	}
 
+	// bytea in the text form PostgreSQL reads, `\x` and two hex digits a byte, written through one buffer: an image of a
+	// few megabytes is encoded in milliseconds, where a formatted string per byte took seconds.
+	static func hex(_ data: Data) -> String {
+		let digits = Array("0123456789abcdef".utf8)
+		return String(unsafeUninitializedCapacity: 2 + data.count * 2) { out in
+			out[0] = UInt8(ascii: "\\")
+			out[1] = UInt8(ascii: "x")
+			var at = 2
+			for byte in data {
+				out[at] = digits[Int(byte >> 4)]
+				out[at + 1] = digits[Int(byte & 15)]
+				at += 2
+			}
+			return at
+		}
+	}
+
 	static func text(_ value: Any?) -> String? {
 		guard let value else { return nil }
 		if Mirror(reflecting: value).displayStyle == .optional {
@@ -340,7 +377,7 @@ public final class GraphStore {
 		case let text as String: return text
 		case let flag as Bool: return flag ? "true" : "false"
 		case let number as Double where number.rounded() == number && abs(number) < 1e15: return String(Int64(number))
-		case let data as Data: return "\\x" + data.map { String(format: "%02x", $0) }.joined()
+		case let data as Data: return hex(data)
 		default: return "\(value)"
 		}
 	}
@@ -423,10 +460,17 @@ public final class GraphStore {
 		]
 	}
 
-	static func drops(_ gone: [Drop], _ who: String) -> [(sql: String, args: [Any?])] {
+	// An edge the same write adds again is not dropped: dropping and adding it back would only write two revisions and
+	// churn the table for an edge that did not change.
+	static func drops(_ gone: [Drop], _ who: String, keeping kept: [GraphEdge] = []) -> [(sql: String, args: [Any?])] {
 		func list(_ items: [String]?) -> String? {
 			items.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.map { String(decoding: $0, as: UTF8.self) }
 		}
+		let keys = kept.map { edge in
+			["project": edge.project, "source_kind": edge.sourceKind, "source": edge.source, "rel": edge.rel, "target_kind": edge.targetKind, "target": edge.target, "path": edge.path, "commit_sha": edge.commit,
+				"props": origins.contains(edge.origin) ? ["origin": edge.origin, "by": edge.by] : ["origin": "unknown"]] as [String: Any]
+		}
+		let keep = (try? JSONSerialization.data(withJSONObject: keys)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
 		return gone.filter { $0.sources != nil || $0.targets != nil }.map { drop in
 			("""
 			WITH gone AS (
@@ -436,10 +480,13 @@ public final class GraphStore {
 					AND ($4::jsonb IS NULL OR e.rel IN (SELECT jsonb_array_elements_text($4::jsonb)))
 					AND ($5::text IS NULL OR e.target_kind = $5::text)
 					AND ($6::jsonb IS NULL OR e.target IN (SELECT jsonb_array_elements_text($6::jsonb)))
+					AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset($8::jsonb) AS k(project int, source_kind text, source text, rel text, target_kind text, target text, path text, commit_sha text, props jsonb)
+						WHERE k.project = e.project AND k.source_kind = e.source_kind AND k.source = e.source AND k.rel = e.rel AND k.target_kind = e.target_kind AND k.target = e.target AND k.path = e.path
+							AND k.commit_sha = e.commit_sha AND k.props = e.props)
 				RETURNING e.project, e.source_kind, e.source, e.rel, e.target_kind, e.target, e.commit_sha
 			)
 			INSERT INTO revisions (project, kind, id, who, change, commit_sha) SELECT project, source_kind, source, $7::text, jsonb_build_object('edge', 'drop', 'rel', rel, 'kind', target_kind, 'id', target), commit_sha FROM gone
-			""", [drop.project, drop.sourceKind, list(drop.sources), list(drop.rels), drop.targetKind, list(drop.targets), who])
+			""", [drop.project, drop.sourceKind, list(drop.sources), list(drop.rels), drop.targetKind, list(drop.targets), who, keep])
 		}
 	}
 
@@ -463,7 +510,7 @@ public final class GraphStore {
 
 	@discardableResult
 	public func write(drop gone: [Drop] = [], add: [GraphEdge] = [], put nodes: [GraphNode] = [], with more: [(sql: String, args: [Any?])] = [], who: String = GraphStore.agent) -> Bool {
-		let steps = GraphStore.drops(gone, who) + GraphStore.adds(add, who) + GraphStore.puts(nodes, who) + more
+		let steps = GraphStore.drops(gone, who, keeping: add) + GraphStore.adds(add, who) + GraphStore.puts(nodes, who) + more
 		return steps.isEmpty || batch(steps)
 	}
 
