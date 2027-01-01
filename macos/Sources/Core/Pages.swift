@@ -13,8 +13,9 @@ extension Design {
 		return url?.isFileURL == true ? url?.deletingPathExtension().lastPathComponent ?? "" : ((url?.host ?? "") + (url?.path ?? "")).replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: CharacterSet(charactersIn: "-"))
 	}
 
-	static func page(_ store: Store, _ targets: [String], _ name: String, _ note: String, _ named: [String: String], project: Int = Tasks.project) -> [(said: String, image: Int?)] {
+	static func page(_ store: Store, _ targets: [String], _ name: String, _ note: String, _ named: [String: String], project: Int = Tasks.project, numbered: Bool = true) -> [(said: String, image: Int?)] {
 		let held = board(store, name, project: project)
+		defer { if numbered { numbers(store, held.id) } }
 		return targets.map { target in
 			guard let link = address(target) else { return ("design: could not read \(target)", nil) }
 			let size = (Int(named["width"] ?? "") ?? 1280, Int(named["height"] ?? "") ?? 800)
@@ -164,7 +165,7 @@ extension Design {
 		for one in pages {
 			let size = ["width", "height"].reduce(into: [String: String]()) { out, side in out[side] = (one[side] as? Int).map(String.init) }
 			let target = (one["file"] as? String).map { home + "/" + $0 } ?? one["url"] as? String ?? ""
-			let kept = page(store, [target], name, one["note"] as? String ?? "", size.merging(["name": one["name"] as? String ?? ""]) { $1 })
+			let kept = page(store, [target], name, one["note"] as? String ?? "", size.merging(["name": one["name"] as? String ?? ""]) { $1 }, numbered: false)
 			guard let image = kept.first?.image else { return Base.fail(kept.first?.said ?? "design: page \(key(one)) could not be stored") }
 			ids[key(one)] = image
 		}
@@ -200,6 +201,7 @@ extension Design {
 			let n = pinned(store, image, text, (one["status"] as? String).flatMap { statuses.contains($0) ? $0 : nil } ?? "present", box)
 			store.exec("UPDATE design_pins SET tool = ? WHERE image_id = ? AND n = ?", [(one["tool"] as? String).flatMap { tools.contains($0) ? $0 : nil } ?? "box", image, n])
 		}
+		numbers(store, onto.id)
 		Base.say("design: board \(name) imported, \(images.count) images, \(pages.count) pages, \(joined.count) links, \(pins.count) pins")
 		return 0
 	}

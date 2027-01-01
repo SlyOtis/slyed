@@ -8,11 +8,13 @@ struct Plate: View {
 	var side = 0
 	var url = ""
 	var pin = false
+	var past = 0
+	var revision = 0
 	@State private var image: NSImage?
 	@State private var shown = ""
 
 	var key: String {
-		url.isEmpty ? "\(db)#\(id)#\(full)#\(side)#\(pin)" : url
+		url.isEmpty ? "\(db)#\(id)#\(full)#\(side)#\(pin)#\(past)#\(revision)" : url
 	}
 
 	var body: some View {
@@ -36,9 +38,9 @@ struct Plate: View {
 		guard shown != key || image == nil else { return }
 		shown = key
 		let wanted = key
-		let (id, full, side, url, pin) = (id, full, side, url, pin)
+		let (id, full, side, url, pin, past) = (id, full, side, url, pin, past)
 		guard !url.isEmpty || id > 0 else { return }
-		Plates.shared.get(wanted, !url.isEmpty, { url.isEmpty ? pin ? portrait(id) : plate(id, full, side) : URL(string: url).flatMap { Plates.shared.read($0) } }) { found in
+		Plates.shared.get(wanted, !url.isEmpty, { url.isEmpty ? pin ? portrait(id) : past > 0 ? earlier(past, full) : plate(id, full, side) : URL(string: url).flatMap { Plates.shared.read($0) } }) { found in
 			if wanted == key { image = found }
 		}
 	}

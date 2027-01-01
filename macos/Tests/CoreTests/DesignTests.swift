@@ -766,3 +766,62 @@ private func edges(_ graph: GraphStore, _ rels: [String]) -> Set<String> {
 		#expect(x.slybar(["design", "capture", "2"]).out.isEmpty && x.slybar(["design", "capture", "9"]).code == 1)
 	}
 }
+
+@Test func screensAreNumberedInWireframeOrderAndKeepTheirNumbers() throws {
+	let (store, dir) = try fresh()
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	let held = Design.board(store, Design.screens)
+	let detail = try #require(Design.hold(store, held, (try png(0, 1), "detail.png", "detail.png"), Design.screens, "", [:])?.image)
+	let home = try #require(Design.hold(store, held, (try png(1, 0), "home.png", "home.png"), Design.screens, "", [:])?.image)
+	#expect(Design.link(store, home, detail, "Open", false) == 0)
+	func numbers() -> [Int: Int] {
+		Dictionary(uniqueKeysWithValues: store.rows("SELECT id, number FROM design_images").map { ($0.int(0), $0.int(1)) })
+	}
+	Design.numbers(store, held.id)
+	#expect(numbers() == [home: 1, detail: 2])
+	let start = try #require(Design.hold(store, held, (try png(0.3, 0.9), "start.png", "start.png"), Design.screens, "", [:])?.image)
+	#expect(Design.link(store, start, home, "Sign in", false) == 0)
+	Design.numbers(store, held.id)
+	#expect(numbers() == [home: 1, detail: 2, start: 3])
+	store.exec("DELETE FROM design_images WHERE id = ?", [start])
+	let next = try #require(Design.hold(store, held, (try png(0.6, 0.1), "next.png", "next.png"), Design.screens, "", [:])?.image)
+	Design.numbers(store, held.id)
+	#expect(numbers()[next] == 4)
+	let mood = Design.board(store, "inspiration")
+	let loose = try #require(Design.hold(store, mood, (try png(0.9, 0.2), "mood.png", "mood.png"), "inspiration", "", [:])?.image)
+	Design.numbers(store, mood.id)
+	#expect(numbers()[loose] == 0)
+}
+
+@Test func aReplacedPictureIsARevisionOfTheSameScreen() throws {
+	let (store, dir) = try fresh()
+	defer { try? FileManager.default.removeItem(atPath: dir) }
+	let first = try png(0, 1)
+	let second = try png(1, 0)
+	try first.write(to: URL(fileURLWithPath: dir + "/home.png"))
+	try png(0.4, 0.8).write(to: URL(fileURLWithPath: dir + "/other.png"))
+	#expect(Design.add(store, [dir + "/home.png", dir + "/other.png"], Design.screens, "").count == 2)
+	let id = try #require(store.rows("SELECT id FROM design_images WHERE name = 'home.png'").first?.int(0))
+	let other = try #require(store.rows("SELECT id FROM design_images WHERE name = 'other.png'").first?.int(0))
+	#expect(Design.link(store, id, other, "Next", false) == 0)
+	#expect(Design.pinned(store, id, "too tight", "present", [0, 0, 0, 0]) == 1)
+	store.exec("UPDATE design_images SET tags = 'todo' WHERE id = ?", [id])
+	let number = try #require(store.rows("SELECT number FROM design_images WHERE id = ?", [id]).first?.int(0))
+	#expect(number > 0)
+	#expect(Design.target(store, "home", nil).image == id)
+	#expect(Design.target(store, String(id), Design.screens).image == id)
+	#expect(Design.target(store, "gone", nil).image == nil)
+
+	let made = Design.replace(store, id, (second, "later.png", "later.png"), 7, [:])
+	#expect(made.image == id)
+	#expect(made.said == "design: screen \(number) home.png, image \(id), revision 2")
+	let row = try #require(store.rows("SELECT name, number, tags, task, image FROM design_images WHERE id = ?", [id]).first)
+	#expect(row.text(0) == "home.png" && row.int(1) == number && row.text(2) == "todo" && row.int(3) == 7 && row.data(4) == second)
+	#expect(store.rows("SELECT rev, task, image FROM design_revisions WHERE image_id = ?", [id]).map { $0.int(0) == 1 && $0.int(1) == 0 && $0.data(2) == first } == [true])
+	#expect(store.rows("SELECT count(*) FROM design_images").first?.int(0) == 2)
+	#expect(Design.findings(store, Design.screens).count == 1 && Design.links(store).count == 1)
+
+	#expect(Design.replace(store, id, (second, "later.png", "later.png"), 7, [:]).said.hasSuffix("revision 2, the picture is the same"))
+	let shown = try #require((Design.dump(store)["images"] as? [Json])?.first { $0["id"] as? Int == id })
+	#expect(shown["number"] as? Int == number && shown["revision"] as? Int == 2 && (shown["history"] as? [Json])?.count == 1)
+}

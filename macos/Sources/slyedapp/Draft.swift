@@ -9,8 +9,13 @@ struct Draft: View {
 	var now = false
 
 	var body: some View {
-		TextField(hint, text: $pulse.draft, axis: .vertical)
+		TextField("", text: $pulse.draft, axis: .vertical)
 			.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 13)).lineLimit(1...(deep > 0 ? max(6, Int((deep - 160) / 17)) : 6))
+			.background(alignment: .topLeading) {
+				if pulse.draft.isEmpty {
+					Text(hint).font(.system(size: 13)).foregroundStyle(Ink.dim).lineLimit(1).allowsHitTesting(false)
+				}
+			}
 			.padding(.horizontal, 4).padding(.top, 4)
 			.frame(maxHeight: deep > 0 ? .infinity : nil, alignment: .topLeading)
 			.focused($typing)

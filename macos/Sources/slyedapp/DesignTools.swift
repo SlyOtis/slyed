@@ -19,7 +19,6 @@ struct DesignTools: View {
 				Icon(name: "square.grid.3x3", on: studio.part == "grid", tip: "The images and pages of the panel as a grid") { studio.part = "grid"; studio.opened = 0; studio.at = studio.shown.isEmpty ? -1 : 0 }
 				Icon(name: "arrow.triangle.branch", on: studio.part == "flow", tip: "The panel as a board: every image a node to drag, with the links between them") { studio.enter("flow") }
 				Icon(name: "rectangle.center.inset.filled", on: studio.part == "gallery", tip: "The panel as a gallery: one screen at a time, large and in order, with ← and → to step through them") { studio.enter("gallery") }
-				Icon(name: "pin", on: studio.part == "findings", tip: "The findings pinned on the board, numbered across rounds") { studio.part = "findings"; studio.at = studio.pins.isEmpty ? -1 : 0 }
 			}
 			if studio.part == "flow" {
 				Toggles {
@@ -36,6 +35,9 @@ struct DesignTools: View {
 			}
 			if let current = studio.current {
 				Label(current.name, systemImage: "rectangle.stack").font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).layoutPriority(-1).tip("The concept an accepted image goes into")
+			}
+			if studio.tasking {
+				TasksButton(model: model)
 			}
 			Menu {
 				entry("photo.badge.plus", "Add image files…") { studio.files() }

@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum Design {
-	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|move <image> auto|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|tag [list|add|drop <tag> [<image>...|--group number|--flow number|name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
+	static let usage = "usage: slyed design [--json]|add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]|add <file|url> --of <image|name> [--task id]|shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen symbol|name]|shot <url|file.html> --of <image|name> [--task id]|board <name> [--kind wireframe|mood] [--name new]|move <image> --x f --y f|move <image> auto|name <image> <title>|tie <image> <screen>|capture <task>|graph [--json]|note <image> <text>|drop <image>...|page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]|link <image> <image> [--label text] [--drop]|flow [add <name> <image>...|set <flow> <image>...|rename <flow> <name>|drop <flow>|reset] [--board name] [--json]|group [rename <number> [name]] [--board name] [--json]|tag [list|add|drop <tag> [<image>...|--group number|--flow number|name]] [--board name] [--json]|find <words|/regexp/> [--board name] [--json]|export <board> <folder>|import <folder|board.json> [--board name]|pin <image> --x f --y f --w f --h f --text t|comment <image> --x f --y f --w f --h f --text t [--tool box|marker]|finding <pin>|--n <number> [--board name] [--status resolved|present|partial|unverified] [--text t]|finding import <report.json> [--image id]|fix [<number>...] [--board name]|round [--board name] [--findings n,n]|concept <name> [--add id,id] [--remove id,id] [--take <image>=palette,type,layout,motion,components] [--entry <json|file>] [--choose] [--drop]|spec <concept> --set <json|tokens file>|--build [--tokens file] [--rule id,id]|get [--concept name]|ledger [image|font|icon [<subject>] [--source s] [--licence l] [--author a]]|ledger drop <font|icon> <subject>|ledger check|rules|rules import <file.csv|file.json>|rules search <word>... [--limit n]|rules check; json in a pipe"
 	static let takes = ["palette", "type", "layout", "motion", "components"]
 	static let statuses = ["resolved", "present", "partial", "unverified"]
 	static let screens = "screens"
@@ -140,6 +140,53 @@ public enum Design {
 		return ("design: image \(id) \(found.name) on \(board), \(made.width)x\(made.height), " + made.palette.joined(separator: " ") + (made.check == "lost" ? ", lost at tab size" : ""), id)
 	}
 
+	static func numbers(_ store: Store, _ board: Int) {
+		let held = "SELECT i.id, i.number FROM design_images i JOIN design_boards b ON b.id = i.board_id WHERE b.id = ? AND (b.kind = 'screens' OR b.name = ?) ORDER BY i.id"
+		guard store.rows(held, [board, flows]).contains(where: { $0.int(1) == 0 }) else { return }
+		let groups = chart(store, board).groups
+		store.transaction {
+			let rows = store.rows(held, [board, flows])
+			let loose = Set(rows.filter { $0.int(1) == 0 }.map { $0.int(0) })
+			var last = max(store.rows("SELECT numbered FROM design_boards WHERE id = ?", [board]).first?.int(0) ?? 0, rows.map { $0.int(1) }.max() ?? 0)
+			for id in order(rows.map { $0.int(0) }, groups, loose) {
+				last += 1
+				store.exec("UPDATE design_images SET number = ? WHERE id = ?", [last, id])
+			}
+			store.exec("UPDATE design_boards SET numbered = ? WHERE id = ?", [last, board])
+		}
+	}
+
+	static func target(_ store: Store, _ given: String, _ board: String?, project: Int = Tasks.project) -> (image: Int?, refused: String) {
+		let rows = store.rows("SELECT i.id, i.name, b.name, b.kind FROM design_images i JOIN design_boards b ON b.id = i.board_id WHERE b.project_id = ? ORDER BY i.id", [project]).filter { board == nil || $0.text(2) == board }
+		var found = rows.filter { String($0.int(0)) == given }
+		if found.isEmpty { found = rows.filter { plain($0.text(1)) == plain(given) } }
+		if found.count > 1, found.contains(where: { $0.text(3) == screens }) { found = found.filter { $0.text(3) == screens } }
+		if found.count == 1 { return (found[0].int(0), "") }
+		return (nil, found.isEmpty ? "design: no image \(given) in this project" : "design: \(given) names images " + found.map { String($0.int(0)) }.joined(separator: ", ") + ", give the id")
+	}
+
+	static func replace(_ store: Store, _ image: Int, _ found: (data: Data, name: String, source: String), _ task: Int, _ given: [String: String], project: Int = Tasks.project) -> (said: String, image: Int?) {
+		guard let row = store.rows("SELECT i.board_id, i.name, i.page, i.hash, b.round FROM design_images i JOIN design_boards b ON b.id = i.board_id WHERE i.id = ? AND b.project_id = ?", [image, project]).first else { return ("design: no image \(image) in this project", nil) }
+		guard row.text(2).isEmpty else { return ("design: image \(image) \(row.text(1)) is a live page, it holds no picture to replace", nil) }
+		guard let made = picture(found.data) else { return ("design: \(found.source) is not an image", nil) }
+		var hash = Insecure.SHA1.hash(data: found.data).map { String(format: "%02x", $0) }.joined()
+		func line(_ tail: String) -> String {
+			let held = store.rows("SELECT number, (SELECT count(*) + 1 FROM design_revisions WHERE image_id = design_images.id) FROM design_images WHERE id = ?", [image]).first
+			return "design: screen \(held?.int(0) ?? 0) \(row.text(1)), image \(image), revision \(held?.int(1) ?? 1)" + tail
+		}
+		if row.text(3) == hash || row.text(3) == hash + ":\(image)" { return (line(", the picture is the same"), image) }
+		if !store.rows("SELECT 1 FROM design_images WHERE board_id = ? AND hash = ? AND id != ?", [row.int(0), hash, image]).isEmpty { hash += ":\(image)" }
+		let stored = store.transaction {
+			store.exec("INSERT INTO design_revisions (image_id, rev, source, hash, width, height, image, thumb, round, task, at) SELECT id, (SELECT count(*) + 1 FROM design_revisions WHERE image_id = design_images.id), source, hash, width, height, image, thumb, round, task, at FROM design_images WHERE id = ?", [image])
+			store.exec("UPDATE design_images SET source = ?, hash = ?, width = ?, height = ?, image = ?, thumb = ?, tab = ?, small = ?, palette = ?, round = ?, task = ?, at = ? WHERE id = ?",
+				[found.source, hash, made.width, made.height, found.data, made.thumb, made.tab, made.check, made.palette.joined(separator: ","), row.int(4), task, Tasks.stamp(), image])
+			record(store, "image", String(image), image, found.source, ["source": found.source].merging(given) { $1 }, project: project)
+		}
+		guard stored else { return ("design: image \(image) could not be replaced", nil) }
+		numbers(store, row.int(0))
+		return (line(made.check == "lost" ? ", lost at tab size" : ""), image)
+	}
+
 	static func add(_ store: Store, _ sources: [String], _ name: String, _ note: String, _ given: [String: String] = [:], project: Int = Tasks.project) -> [String] {
 		let held = board(store, name, project: project)
 		var said: [String] = []
@@ -150,6 +197,7 @@ public enum Design {
 			}
 			said.append(hold(store, held, found, name, note, given, project: project)?.said ?? "design: \(source) is not an image")
 		}
+		numbers(store, held.id)
 		return said
 	}
 
@@ -179,7 +227,7 @@ public enum Design {
 		store.exec("UPDATE design_pins SET picture = ? WHERE id = ?", [data, row.int(3)])
 	}
 
-	static func shot(_ store: Store, _ graph: GraphStore?, _ targets: [String], _ name: String, _ note: String, _ named: [String: String]) -> [(said: String, image: Int?)] {
+	static func shot(_ store: Store, _ graph: GraphStore?, _ targets: [String], _ name: String, _ note: String, _ named: [String: String], of: Int? = nil) -> [(said: String, image: Int?)] {
 		guard let browser else { return [("design: no Chromium browser in /Applications, install Chrome, Edge, Brave or Chromium to capture pages", nil)] }
 		let held = board(store, name)
 		let given = named["screen"].flatMap { $0.isEmpty ? nil : $0 }
@@ -190,27 +238,36 @@ public enum Design {
 				said.append(("design: could not read \(target)", nil))
 				continue
 			}
-			let size = (Int(named["width"] ?? "") ?? 1280, Int(named["height"] ?? "") ?? 800)
+			let before = of.flatMap { store.rows("SELECT width, height FROM design_images WHERE id = ?", [$0]).first }
+			let size = (Int(named["width"] ?? "") ?? before?.int(0) ?? 1280, Int(named["height"] ?? "") ?? before?.int(1) ?? 800)
 			guard let data = screenshot(browser, link, size) else {
 				said.append(("design: \((browser as NSString).lastPathComponent) captured nothing of \(target)", nil))
 				continue
 			}
 			let stem = stem(link)
-			guard let kept = hold(store, held, (data, stem + ".png", link), name, note, named.filter { ["licence", "author"].contains($0.key) }) else {
-				said.append(("design: \(target) did not render as an image", nil))
+			let extra = named.filter { ["licence", "author"].contains($0.key) }
+			let made: (said: String, image: Int?)
+			if let of {
+				made = replace(store, of, (data, stem + ".png", link), Int(named["task"] ?? "") ?? 0, extra)
+			} else {
+				made = hold(store, held, (data, stem + ".png", link), name, note, extra).map { ($0.said, $0.image) } ?? ("design: \(target) did not render as an image", nil)
+			}
+			guard let image = made.image else {
+				said.append((made.said, nil))
 				continue
 			}
-			var line = kept.said
-			if given != nil || name == screens {
+			var line = made.said
+			if given != nil || (of == nil && name == screens) {
 				if let graph {
 					let id = given.map { screen(code, $0) } ?? match(code, stem + ".png", note)?.id ?? stem
-					line += tie(graph, store, Tasks.project, kept.image, id, target: link, who: Boxes.who(named)) ? ", shows " + id : ", the link to \(id) was not stored: " + graph.error
+					line += tie(graph, store, Tasks.project, image, id, target: link, who: Boxes.who(named)) ? ", shows " + id : ", the link to \(id) was not stored: " + graph.error
 				} else {
 					line += ", the graph store is not kept, the link to a screen was not stored"
 				}
 			}
-			said.append((line, kept.image))
+			said.append((line, image))
 		}
+		numbers(store, held.id)
 		return said
 	}
 
@@ -316,8 +373,8 @@ public enum Design {
 		let boards = store.rows("SELECT id, name, kind, round FROM design_boards WHERE project_id = ? ORDER BY id", [project]).filter { !Consent.ruled(root, "board", $0.text(1), "design") }
 		let called = Dictionary(uniqueKeysWithValues: boards.map { ($0.int(0), $0) })
 		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.hash, i.width, i.height, i.palette, i.note, i.round, i.at FROM design_images i JOIN design_boards b ON b.id = i.board_id WHERE b.project_id = ? ORDER BY i.id", [project]).filter { called[$0.int(1)] != nil && !Consent.ruled(root, "image", String($0.int(0)), "design") }
-		let kept = Set(graph.rows("SELECT id FROM nodes WHERE project = $1::int AND kind = 'image' AND attrs ->> 'hash' IS NOT NULL", [project]).map { $0.text(0) })
-		for image in images where !kept.contains(String(image.int(0))) {
+		let kept = Dictionary(graph.rows("SELECT id, attrs ->> 'hash' FROM nodes WHERE project = $1::int AND kind = 'image' AND attrs ->> 'hash' IS NOT NULL", [project]).map { ($0.text(0), $0.text(1)) }, uniquingKeysWith: { first, _ in first })
+		for image in images where kept[String(image.int(0))] != image.text(4) {
 			let data = store.rows("SELECT image FROM design_images WHERE id = ?", [image.int(0)]).first?.data(0) ?? Data()
 			guard graph.exec("INSERT INTO blobs (hash, content) VALUES ($1::text, $2::bytea) ON CONFLICT DO NOTHING", [image.text(4), data]) else { return nil }
 		}
@@ -664,8 +721,13 @@ public enum Design {
 			pins[pin.int(1), default: []].append(["id": pin.int(0), "n": pin.int(2), "x": pin.real(3), "y": pin.real(4), "w": pin.real(5), "h": pin.real(6), "text": pin.text(7), "status": pin.text(8), "round": pin.int(9), "tool": pin.text(10), "task": task, "state": pin.text(12), "after": made ?? 0, "pictured": pin.int(13) == 1])
 		}
 		let boards = store.rows("SELECT b.id, b.name, b.kind, b.round, (SELECT count(*) FROM design_images WHERE board_id = b.id) FROM design_boards b WHERE b.project_id = ? ORDER BY b.kind = 'screens', b.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "board", $0.text(1), "design") }.map { ["id": $0.int(0), "name": $0.text(1), "kind": $0.text(2), "round": $0.int(3), "images": $0.int(4)] as Json }
-		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.width, i.height, i.palette, i.note, i.round, i.at, i.small, coalesce(l.source, ''), coalesce(l.licence, ''), coalesce(l.author, ''), i.page, i.x, i.y, i.tags FROM design_images i JOIN design_boards b ON b.id = i.board_id LEFT JOIN design_ledger l ON l.image_id = i.id WHERE b.project_id = ? ORDER BY i.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }.map { row -> Json in
-			["id": row.int(0), "board": row.int(1), "name": row.text(2), "source": row.text(3), "width": row.int(4), "height": row.int(5), "palette": row.text(6).split(separator: ",").map(String.init), "note": row.text(7), "round": row.int(8), "at": row.text(9), "tab": row.text(10), "origin": row.text(11), "licence": row.text(12), "author": row.text(13), "page": row.text(14), "tags": listed(row.text(17)), "pins": pins[row.int(0)] ?? []].merging(row.has(15) && row.has(16) ? ["x": row.real(15), "y": row.real(16)] : [:]) { $1 }
+		for row in store.rows("SELECT id FROM design_boards WHERE project_id = ?", [Tasks.project]) { numbers(store, row.int(0)) }
+		var earlier: [Int: [Json]] = [:]
+		for row in store.rows("SELECT r.id, r.image_id, r.rev, r.task, r.at, r.width, r.height FROM design_revisions r JOIN design_images i ON i.id = r.image_id JOIN design_boards b ON b.id = i.board_id WHERE b.project_id = ? ORDER BY r.rev DESC", [Tasks.project]) {
+			earlier[row.int(1), default: []].append(["id": row.int(0), "rev": row.int(2), "task": row.int(3), "at": row.text(4), "width": row.int(5), "height": row.int(6)])
+		}
+		let images = store.rows("SELECT i.id, i.board_id, i.name, i.source, i.width, i.height, i.palette, i.note, i.round, i.at, i.small, coalesce(l.source, ''), coalesce(l.licence, ''), coalesce(l.author, ''), i.page, i.x, i.y, i.tags, i.number, i.task FROM design_images i JOIN design_boards b ON b.id = i.board_id LEFT JOIN design_ledger l ON l.image_id = i.id WHERE b.project_id = ? ORDER BY i.id", [Tasks.project]).filter { !Consent.ruled(Tasks.main, "image", String($0.int(0)), "design") }.map { row -> Json in
+			["id": row.int(0), "board": row.int(1), "name": row.text(2), "source": row.text(3), "width": row.int(4), "height": row.int(5), "palette": row.text(6).split(separator: ",").map(String.init), "note": row.text(7), "round": row.int(8), "at": row.text(9), "tab": row.text(10), "origin": row.text(11), "licence": row.text(12), "author": row.text(13), "page": row.text(14), "tags": listed(row.text(17)), "pins": pins[row.int(0)] ?? [], "number": row.int(18), "task": row.int(19), "revision": (earlier[row.int(0)]?.count ?? 0) + 1, "history": earlier[row.int(0)] ?? []].merging(row.has(15) && row.has(16) ? ["x": row.real(15), "y": row.real(16)] : [:]) { $1 }
 		}
 		let concepts = store.rows("SELECT id, name, chosen, palette, spec FROM design_concepts WHERE project_id = ? ORDER BY id", [Tasks.project]).map { row -> Json in
 			["id": row.int(0), "name": row.text(1), "chosen": row.int(2) == 1, "palette": row.text(3).split(separator: ",").map(String.init), "spec": spec(store, Tasks.project, row.text(1)) ?? [:],
@@ -1190,12 +1252,30 @@ public enum Design {
 		switch args.first ?? "" {
 		case "add":
 			guard !words.isEmpty else { return Base.fail(usage, 2) }
+			if let of = named["of"] {
+				let found = target(store, of, named["board"].flatMap { $0.isEmpty ? nil : $0 })
+				guard let image = found.image else { return Base.fail(found.refused) }
+				guard words.count == 1 else { return Base.fail(usage, 2) }
+				guard let picked = fetch(words[0]) else { return Base.fail("design: could not read \(words[0])") }
+				let made = replace(store, image, picked, Int(named["task"] ?? "") ?? 0, named.filter { ["source", "licence", "author"].contains($0.key) })
+				Base.say(made.said)
+				return made.image == nil ? 1 : 0
+			}
 			let said = add(store, words, named["board"].flatMap { $0.isEmpty ? nil : $0 } ?? "inspiration", named["note"] ?? "", named.filter { ["source", "licence", "author"].contains($0.key) })
 			said.forEach(Base.say)
 			return said.contains { $0.hasPrefix("design: image ") } ? 0 : 1
 		case "shot":
 			guard !words.isEmpty else { return Base.fail(usage, 2) }
-			let said = shot(store, graph, words, named["board"].flatMap { $0.isEmpty ? nil : $0 } ?? screens, named["note"] ?? "", named)
+			var of: Int?
+			var board = named["board"].flatMap { $0.isEmpty ? nil : $0 }
+			if let given = named["of"] {
+				let found = target(store, given, board)
+				guard let image = found.image else { return Base.fail(found.refused) }
+				guard words.count == 1 else { return Base.fail(usage, 2) }
+				of = image
+				board = store.rows("SELECT b.name FROM design_boards b JOIN design_images i ON i.board_id = b.id WHERE i.id = ?", [image]).first?.text(0)
+			}
+			let said = shot(store, graph, words, board ?? screens, named["note"] ?? "", named, of: of)
 			said.forEach { Base.say($0.said) }
 			return said.contains { $0.image != nil } ? 0 : 1
 		case "page":
@@ -1207,7 +1287,10 @@ public enum Design {
 			let kind = named["kind"].map { panels[$0] ?? "" }
 			guard words.count == 1, !words[0].isEmpty, kind != "" else { return Base.fail(usage, 2) }
 			let held = board(store, words[0])
-			if let kind { store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [kind, held.id]) }
+			if let kind {
+				store.exec("UPDATE design_boards SET kind = ? WHERE id = ?", [kind, held.id])
+				numbers(store, held.id)
+			}
 			if let name = named["name"], !name.isEmpty, name != words[0] {
 				guard store.rows("SELECT 1 FROM design_boards WHERE project_id = ? AND name = ?", [Tasks.project, name]).isEmpty else { return Base.fail("design: a board named \(name) is there already") }
 				store.exec("UPDATE design_boards SET name = ? WHERE id = ?", [name, held.id])

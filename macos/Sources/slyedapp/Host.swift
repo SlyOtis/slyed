@@ -2515,7 +2515,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 						text: pin["text"] as? String ?? "", status: pin["status"] as? String ?? "unverified", round: pin["round"] as? Int ?? 1, tool: pin["tool"] as? String ?? "box", task: pin["task"] as? Int ?? 0, state: pin["state"] as? String ?? "", after: pin["after"] as? Int ?? 0, pictured: pin["pictured"] as? Bool ?? false)
 				}
 				return Shot(id: id, board: one["board"] as? Int ?? 0, name: one["name"] as? String ?? "", source: one["source"] as? String ?? "", width: one["width"] as? Int ?? 1, height: one["height"] as? Int ?? 1,
-					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } }, tags: one["tags"] as? [String] ?? [])
+					palette: one["palette"] as? [String] ?? [], note: one["note"] as? String ?? "", round: one["round"] as? Int ?? 1, pins: pins, page: one["page"] as? String ?? "", place: (one["x"] as? NSNumber).flatMap { x in (one["y"] as? NSNumber).map { CGPoint(x: x.doubleValue, y: $0.doubleValue) } }, tags: one["tags"] as? [String] ?? [],
+					number: one["number"] as? Int ?? 0, revision: one["revision"] as? Int ?? 1, task: one["task"] as? Int ?? 0, at: one["at"] as? String ?? "",
+					history: (one["history"] as? [[String: Any]] ?? []).map { Past(id: $0["id"] as? Int ?? 0, rev: $0["rev"] as? Int ?? 0, task: $0["task"] as? Int ?? 0, at: $0["at"] as? String ?? "", width: $0["width"] as? Int ?? 1, height: $0["height"] as? Int ?? 1) })
 			}
 			let concepts = (found?["concepts"] as? [[String: Any]] ?? []).map { one -> Concept in
 				var takes: [Int: [String]] = [:]
@@ -4929,12 +4931,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					focus[repo] = shown.focus[repo]
 					continue
 				}
-				for task in taskRows(repo, ["title", "type", "domain", "status", "tree", "session", "updated_at", "priority", "wave", "depends"]) {
-					let number = task["id"] ?? ""
-					let updated = stamp.date(from: task["updated_at"] ?? "") ?? .distantPast
-					cards.append(Card(id: repo + "#" + number, repo: repo, number: number, title: task["title"] ?? "", kind: task["type"] ?? "", domain: task["domain"] ?? "", status: task["status"].flatMap { $0.isEmpty ? nil : $0 } ?? "draft",
-						tree: task["tree"] ?? "", session: task["session"] ?? "", updated: updated, questions: Int(task["asked"] ?? "") ?? 0, priority: Int(task["priority"] ?? "") ?? 0, wave: Int(task["wave"] ?? "") ?? 0, depends: (task["depends"] ?? "").split { !$0.isNumber }.map(String.init)))
-				}
+				cards += Card.rows(repo, stamp)
 				focus[repo] = taskFocus(repo)
 			}
 			cards.sort { $0.updated > $1.updated }
@@ -5902,7 +5899,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 				self.sidebar(nil)
 				return nil
 			}
-			if self.model.screen == "design", !self.model.reviewing, !self.model.questioning, !self.model.questionsOpen, self.model.palette.isEmpty, self.model.talk == nil, !self.model.boardOpen, !self.model.kitOpen, !self.model.memoryOpen, self.designKey(event) {
+			if self.model.screen == "design", !self.model.reviewing, !self.model.questioning, !self.model.questionsOpen, !self.model.tasksOpen, self.model.palette.isEmpty, self.model.talk == nil, !self.model.boardOpen, !self.model.kitOpen, !self.model.memoryOpen, self.designKey(event) {
 				return nil
 			}
 			if let slate = self.sheet.slate, self.win.firstResponder === slate {
@@ -5969,6 +5966,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					return nil
 				}
 			}
+			if self.model.tasksOpen, self.model.palette.isEmpty, self.model.talk == nil, !self.model.filtering, event.keyCode == 53 || event.charactersIgnoringModifiers == "w" && event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+				self.model.tasksOpen = false
+				return nil
+			}
 			if self.model.questionsOpen, self.model.palette.isEmpty, self.model.talk == nil, !self.model.filtering, event.keyCode == 53 || event.charactersIgnoringModifiers == "w" && event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
 				self.model.questionsOpen = false
 				return nil
@@ -6008,7 +6009,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDeleg
 					return nil
 				}
 				let studio = self.model.studio
-				if studio.part == "gallery", studio.opened == 0, studio.against == 0, self.model.talk == nil, !self.model.questionsOpen, event.keyCode == 123 || event.keyCode == 124, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, !((self.win.firstResponder as? NSTextView)?.isFieldEditor ?? false), NSApp.modalWindow == nil {
+				if studio.part == "gallery", studio.opened == 0, studio.against == 0, self.model.talk == nil, !self.model.questionsOpen, !self.model.tasksOpen, event.keyCode == 123 || event.keyCode == 124, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, !((self.win.firstResponder as? NSTextView).map { $0.isFieldEditor && !$0.string.isEmpty } ?? false), NSApp.modalWindow == nil {
 					studio.go(event.keyCode == 124 ? 1 : -1)
 					return nil
 				}

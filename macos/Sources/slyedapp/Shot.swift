@@ -15,4 +15,9 @@ struct Shot: Identifiable, Equatable {
 	let page: String
 	var place: CGPoint?
 	var tags: [String] = []
+	var number = 0
+	var revision = 1
+	var task = 0
+	var at = ""
+	var history: [Past] = []
 }

@@ -106,7 +106,12 @@ final class Studio: ObservableObject {
 	var deck: [Shot] {
 		guard part == "gallery" else { return shown }
 		let named = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		return Design.order(shown.map(\.id), clusters, kept).compactMap { named[$0] }
+		let row = Design.order(shown.map(\.id), clusters, kept).compactMap { named[$0] }
+		return row.filter { $0.number > 0 }.sorted { $0.number < $1.number } + row.filter { $0.number == 0 }
+	}
+
+	func revision(_ image: Int) -> Int {
+		shots.first { $0.id == image }?.revision ?? 1
 	}
 
 	var versus: Pin? {

@@ -739,6 +739,8 @@ final class Model: ObservableObject {
 	}
 	@Published var question = -1
 	@Published var questionsOpen = false
+	@Published var tasksOpen = false
+	@Published var ongoing: [Card] = []
 	var openQuestions: () -> Void = {}
 	var loadQuestions: () -> Void = {}
 	var respond: (Int, String) -> Void = { _, _ in }

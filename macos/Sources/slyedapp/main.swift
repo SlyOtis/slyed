@@ -230,6 +230,10 @@ func plate(_ id: Int, _ full: Bool, _ side: Int = 0) -> NSImage? {
 	return CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary) }.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
 }
 
+func earlier(_ revision: Int, _ full: Bool) -> NSImage? {
+	library()?.rows(full ? "SELECT image FROM design_revisions WHERE id = ?" : "SELECT thumb FROM design_revisions WHERE id = ?", [revision]).first.flatMap { NSImage(data: $0.data(0)) }
+}
+
 func portrait(_ pin: Int) -> NSImage? {
 	library()?.rows("SELECT picture FROM design_pins WHERE id = ?", [pin]).first.flatMap { NSImage(data: $0.data(0)) }
 }

@@ -15,6 +15,10 @@ struct Flow: View {
 	@State private var chosen: Join?
 	@State private var label = ""
 	@State private var title = ""
+	@State private var word = ""
+	@State private var tasked = true
+	@State private var titling = false
+	@FocusState private var wording: Bool
 	@State private var wheel: Any?
 	@State private var reading = false
 	@State private var drawing: CGRect?
@@ -502,7 +506,7 @@ struct Flow: View {
 	func picture(_ shot: Shot, _ spot: CGRect, _ full: Bool = false) -> some View {
 		Group {
 			if shot.page.isEmpty {
-				Plate(db: studio.store, id: shot.id, full: full, side: full ? 0 : min(960, Plate.side(shot, spot.width)))
+				Plate(db: studio.store, id: shot.id, full: full, side: full ? 0 : min(960, Plate.side(shot, spot.width)), revision: shot.revision)
 			} else if spot.width >= 90, let leaf = studio.leaf(shot, false) {
 				Web(view: leaf)
 			} else {
@@ -687,7 +691,9 @@ struct Flow: View {
 	@ViewBuilder func actions(_ shot: Shot) -> some View {
 		Icon(name: "text.bubble", size: 10, tip: "Comment on the whole of \(shot.name)") { write(shot, nil) }
 		Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
-		Icon(name: "tag", size: 10, tip: "Add or remove the tags of \(shot.name)") { label(Tagging(kind: .screen, id: shot.id)) }
+		Icon(name: "tag", on: studio.tagging.map { $0.kind == .screen && $0.id == shot.id } == true, size: 10, tip: "Add or remove the tags of \(shot.name), in the input") {
+			if studio.tagging.map({ $0.kind == .screen && $0.id == shot.id }) == true { studio.tagging = nil } else { label(Tagging(kind: .screen, id: shot.id)) }
+		}
 		Icon(name: "arrow.up.left.and.arrow.down.right", size: 10, tip: "Open \(shot.name) to select or highlight a spot") { open(shot) }
 		Icon(name: "pencil", size: 10, tip: "Rename \(shot.name)") { rename(shot) }
 		Icon(name: "trash", size: 10, tip: "Remove \(shot.name) from the board") { remove(shot) }
@@ -697,37 +703,126 @@ struct Flow: View {
 		if studio.writing?.image != shot.id { studio.writing = Writing(image: shot.id, box: nil) }
 	}
 
+	func suggest(_ tags: [String], _ held: Bool, _ on: Tagging) -> some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 4) {
+				ForEach(tags, id: \.self) { tag in
+					Pill(title: held ? tag + "  ×" : "+ " + tag, on: held) {
+						studio.tag(!held, tag, on)
+						if !held { word = "" }
+						wording = true
+					}
+					.tip(held ? "Remove the tag " + tag : "Add the tag " + tag)
+				}
+			}
+		}
+	}
+
+	func token(_ icon: String, _ text: String, _ tip: String, _ drop: (() -> Void)?) -> some View {
+		HStack(spacing: 3) {
+			Image(systemName: icon).font(.system(size: 9))
+			Text(text).font(.system(size: 11)).lineLimit(1)
+			if let drop {
+				Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Ink.dim)
+					.contentShape(Rectangle()).cursor(.pointingHand).onTapGesture(perform: drop)
+			}
+		}
+		.foregroundStyle(Ink.fg)
+		.padding(.horizontal, 6).padding(.vertical, 2)
+		.background(Capsule().fill(Ink.chosen))
+		.overlay(Capsule().strokeBorder(Ink.accent.opacity(0.6), lineWidth: 1))
+		.fixedSize()
+		.tip(tip)
+	}
+
 	func dock(_ shot: Shot) -> some View {
 		let box = studio.writing?.image == shot.id ? studio.writing?.box : nil
+		let on = Tagging(kind: .screen, id: shot.id)
+		let tagging = studio.tagging.map { $0.kind == .screen && $0.id == shot.id } == true
+		let held = studio.tags(on)
+		let wanted = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		let offered = studio.offered.filter { !held.contains($0) && (wanted.isEmpty || $0.contains(wanted)) }
+		let task = tasked && studio.tasking
 		return VStack(alignment: .leading, spacing: 4) {
-			Text(Design.plain(shot.name) + (box == nil ? ", the whole screen" : ", the box")).font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).truncationMode(.middle)
-			Draft(pulse: model.pulse, hint: "Comment on the whole screen, or drag a box on it first", deep: 0)
-			if !studio.tasking {
-				Text("Tasks are off for this project, so there is no AI comment").font(.system(size: 10)).foregroundStyle(Ink.warn)
+			HStack(spacing: 6) {
+				Image(systemName: tagging ? "tag" : box == nil ? "rectangle" : "rectangle.dashed").font(.system(size: 11)).foregroundStyle(Ink.accent)
+				Text(Design.plain(shot.name)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
+				Text(tagging ? "tags" : box == nil ? "whole screen" : "the box").font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1).fixedSize()
+				if tagging, !offered.isEmpty {
+					Spacer(minLength: 8)
+					ScrollView(.horizontal, showsIndicators: false) {
+						HStack(spacing: 4) {
+							ForEach(offered, id: \.self) { tag in
+								Text("+ " + tag).font(.system(size: 11)).foregroundStyle(Ink.dim)
+									.padding(.horizontal, 6).padding(.vertical, 1)
+									.overlay(Capsule().strokeBorder(Ink.line, lineWidth: 1))
+									.contentShape(Capsule()).cursor(.pointingHand)
+									.onTapGesture {
+										studio.tag(true, tag, on)
+										word = ""
+										wording = true
+									}
+									.tip("Add the tag " + tag)
+							}
+						}
+					}
+					.frame(maxWidth: 320)
+				}
 			}
+			HStack(spacing: 4) {
+				if tagging {
+					ForEach(held, id: \.self) { tag in
+						token("tag", tag, "Remove the tag " + tag) { studio.tag(false, tag, on) }
+					}
+					TextField(text: $word, prompt: Text("Write a tag, return adds it").foregroundStyle(Ink.dim)) { Text("tag") }
+						.textFieldStyle(.plain).cursor(.iBeam).font(.system(size: 13))
+						.focused($wording)
+						.onSubmit {
+							if !wanted.isEmpty { studio.tag(true, wanted, on) }
+							word = ""
+							wording = true
+						}
+						.onExitCommand {
+							word = ""
+							studio.tagging = nil
+						}
+						.onAppear { wording = true }
+				} else {
+					if box != nil {
+						token("rectangle.dashed", "box", "The comment goes on the box drawn on the screen; remove it to comment on the whole screen") { studio.writing = Writing(image: shot.id, box: nil) }
+					}
+					Draft(pulse: model.pulse, hint: box == nil ? "Comment on the screen, or drag a box on it first" : "Comment on the box", deep: 0)
+				}
+			}
+			.padding(.leading, 4)
+			.frame(minHeight: 24, alignment: .leading)
 			HStack(spacing: 2) {
-				actions(shot)
+				Icon(name: "rectangle.dashed", on: studio.boxing == shot.id, size: 10, tip: "Drag a box on \(shot.name) and comment on it") { arm(shot) }
+				Icon(name: "tag", on: tagging, size: 10, tip: tagging ? "Back to the comment, Escape" : "Tags of \(shot.name), written in the input") {
+					if tagging { studio.tagging = nil } else { label(on) }
+				}
+				Icon(name: "checklist", on: task, size: 10, tip: studio.tasking ? (task ? "The comment is saved as a task an agent picks up; click to save it as a comment only" : "The comment is saved as a comment only; click to save it as a task an agent picks up") : "Tasks are off for this project: slyed project on tasks turns them on") { tasked.toggle() }
+					.disabled(!studio.tasking || tagging)
 				Spacer(minLength: 4)
-				Icon(name: "paperplane", tip: "Send the text to the Claude Code session of this project, with this screen") {
-					aim(shot)
-					model.askDesign()
+				if !tagging {
+					Icon(name: "paperplane", tip: "Ask the Claude Code session of this project about this screen, with the text") {
+						aim(shot)
+						model.askDesign()
+					}
+					.padding(.trailing, 4)
+					SendDisc(tip: task ? "Save the comment on the screen as a task" : "Save the comment on the screen", enabled: true) {
+						aim(shot)
+						studio.pin(task)
+					}
 				}
-				Pill(title: "Comment", on: false) {
-					aim(shot)
-					studio.pin(false)
-				}
-				.tip("Keep the comment on the screen, without a task")
-				Pill(title: "AI Comment", on: studio.tasking) {
-					aim(shot)
-					studio.pin(true)
-				}
-				.tip(studio.tasking ? "Keep the comment and store it as a task" : "Tasks are off for this project: slyed project on tasks turns them on")
 			}
+			.frame(height: 30)
 		}
 		.modifier(Composer(deep: 0))
 		.frame(maxWidth: 620)
 		.frame(maxWidth: .infinity)
 	}
+
 
 	func tools(_ shot: Shot) -> some View {
 		HStack(spacing: 2) {
@@ -929,12 +1024,38 @@ struct Flow: View {
 		let flows = studio.routes.filter { $0.screens.contains(shot.id) }
 		return VStack(alignment: .leading, spacing: 4) {
 			HStack(spacing: 8) {
-				if studio.naming == "screen \(shot.id)" {
-					field(shot)
-				} else {
-					Text(shot.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
-						.onTapGesture(count: 2) { rename(shot) }
+				HStack(spacing: 8) {
+					if shot.number > 0 {
+						Text("\(shot.number)").font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(Ink.accent)
+					}
+					if studio.naming == "screen \(shot.id)" {
+						TextField("", text: $title).textFieldStyle(.plain).cursor(.iBeam)
+							.font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.fg)
+							.fixedSize()
+							.focused($typing)
+							.onSubmit { keep(shot) }
+							.onExitCommand { studio.naming = "" }
+							.onChange(of: typing) { _, on in if !on, studio.naming == "screen \(shot.id)" { keep(shot) } }
+							.onAppear {
+								DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+									typing = true
+									DispatchQueue.main.async {
+										guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+										editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+									}
+								}
+							}
+					} else {
+						Text(shot.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.fg).lineLimit(1).truncationMode(.middle)
+							.contentShape(Rectangle()).cursor(.iBeam)
+							.onTapGesture { rename(shot) }
+							.tip("Click to rename")
+					}
+					Icon(name: "trash", size: 11, tip: "Remove \(shot.name) from the board") { remove(shot) }
+						.opacity(titling && studio.naming != "screen \(shot.id)" ? 1 : 0)
+						.allowsHitTesting(titling && studio.naming != "screen \(shot.id)")
 				}
+				.onHover { titling = $0 }
 				Spacer(minLength: 8)
 			}
 			ScrollView(.horizontal, showsIndicators: false) {
@@ -972,10 +1093,6 @@ struct Flow: View {
 					.contextMenu { menu(shot) }
 					.id(shot.id)
 					.offset(x: spot.minX, y: spot.minY)
-				if let on = studio.tagging, !on.listed, on.kind == .screen, on.id == shot.id {
-					floating(spot, box.size) { Tagger(studio: studio, on: on) }
-						.id(on.id)
-				}
 			}
 		}
 	}

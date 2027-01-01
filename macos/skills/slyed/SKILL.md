@@ -410,9 +410,11 @@ Items 4 to 7 run in the tasks part and in the part-less `slyed guard` call that 
 ## Collect and judge a design
 
 ```
-slyed design [--json]                             the boards, concepts, ledger and the images of the project; `--json` also carries `groups` and `flows`
+slyed design [--json]                             the boards, concepts, ledger and the images of the project; `--json` also carries `groups` and `flows`, and per image `number`, `revision` and `history`; a screen of a wireframe board gets its number in wireframe order when it is registered and keeps it
 slyed design add <file|url>... [--board name] [--note text] [--source where] [--licence l] [--author a]
 slyed design shot <url|file.html>... [--board name] [--note text] [--width px] [--height px] [--screen <symbol|name>]   a screenshot of a page through a Chromium browser, 1280 by 800 by default, onto the `screens` board; --screen ties it to that screen and stores the url as the screen's capture target
+slyed design add <file|url> --of <image|name> [--task id]   replaces the picture of that image, by id or name, as its next revision: number, name, links, pins and tags stay and the earlier picture is kept; prints the screen's number and revision
+slyed design shot <url|file.html> --of <image|name> [--task id]   the same from a screenshot of a page, at the size the screen has unless --width or --height say otherwise
 slyed design page <url|file.html>... [--board name] [--note text] [--name title] [--width px] [--height px]   a page the Design page runs live, on the `wireframes` board, 1280 by 800 by default; adding the same address again renames and resizes it
 slyed design link <image> <image> [--label text] [--drop]   a link from one page or image of a board to another, labelled with what leads there
 slyed design board <name> [--kind wireframe|mood] [--name new]   makes the board when it is not there, sets its kind and renames it; a board is a panel of the Designer, kind `wireframe` stored as `screens` and `mood` as `inspiration`

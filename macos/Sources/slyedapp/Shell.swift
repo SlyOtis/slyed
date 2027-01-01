@@ -845,6 +845,12 @@ struct Shell: View {
 							.padding(.top, 50).padding(.trailing, 10)
 							.transition(.move(edge: .trailing).combined(with: .opacity))
 					}
+					if model.tasksOpen {
+						Color.black.opacity(0.25).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.tasksOpen = false }.transition(.opacity)
+						TasksPanel(model: model, window: window.size)
+							.padding(.top, 50).padding(.trailing, 10)
+							.transition(.move(edge: .trailing).combined(with: .opacity))
+					}
 					if model.screen == "project" {
 						Color.black.opacity(0.25).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.screen = "" }.transition(.opacity)
 						ProjectSection(model: model, window: window.size)
@@ -862,8 +868,9 @@ struct Shell: View {
 				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.talk != nil)
 				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.screen)
 				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.questionsOpen)
+				.animation(.spring(response: 0.34, dampingFraction: 0.84), value: model.tasksOpen)
 			}
-			.allowsHitTesting(model.questionsOpen || model.screen == "project" || model.talk != nil)
+			.allowsHitTesting(model.questionsOpen || model.tasksOpen || model.screen == "project" || model.talk != nil)
 			if !model.peeked.isEmpty {
 				ZStack {
 					Color.black.opacity(0.45).contentShape(Rectangle()).cursor(.arrow).onTapGesture { model.peeked = "" }

@@ -24,7 +24,7 @@ struct DesignSection: View {
 		let current = at == studio.at
 		let held = studio.current?.takes[shot.id] != nil
 		return VStack(alignment: .leading, spacing: 3) {
-			Plate(db: studio.store, id: shot.id, side: Plate.side(shot, studio.zoom * 1.5))
+			Plate(db: studio.store, id: shot.id, side: Plate.side(shot, studio.zoom * 1.5), revision: shot.revision)
 				.aspectRatio(Double(max(shot.width, 1)) / Double(max(shot.height, 1)), contentMode: .fit)
 				.frame(maxWidth: .infinity)
 				.clipped()
@@ -111,7 +111,7 @@ struct DesignSection: View {
 				if let shot, !shot.page.isEmpty, let leaf = studio.leaf(shot, studio.live) {
 					Web(view: leaf).id(shot.id).frame(width: wide, height: tall)
 				} else {
-					Plate(db: studio.store, id: studio.opened, full: true).frame(width: wide, height: tall)
+					Plate(db: studio.store, id: studio.opened, full: true, revision: studio.revision(studio.opened)).frame(width: wide, height: tall)
 				}
 				ForEach(shot?.pins ?? []) { pin in
 					Rectangle().strokeBorder(pin.tint, lineWidth: pin.tool == "marker" ? 0 : 2)
@@ -187,7 +187,7 @@ struct DesignSection: View {
 					ForEach(Array(studio.pins.enumerated()), id: \.element.id) { at, pin in
 						let current = at == studio.at
 						HStack(alignment: .top, spacing: 8) {
-							Plate(db: studio.store, id: pin.image).frame(width: 56, height: 40).clipShape(RoundedRectangle(cornerRadius: Ink.chip))
+							Plate(db: studio.store, id: pin.image, revision: studio.revision(pin.image)).frame(width: 56, height: 40).clipShape(RoundedRectangle(cornerRadius: Ink.chip))
 							VStack(alignment: .leading, spacing: 2) {
 								HStack(spacing: 6) {
 									Image(systemName: pin.mark).font(.system(size: 11)).foregroundStyle(pin.tint)
@@ -254,7 +254,7 @@ struct DesignSection: View {
 						swatches(one.palette, 16)
 						ForEach(one.takes.keys.sorted(), id: \.self) { image in
 							HStack(alignment: .top, spacing: 6) {
-								Plate(db: studio.store, id: image).frame(width: 64, height: 46).clipShape(RoundedRectangle(cornerRadius: Ink.chip))
+								Plate(db: studio.store, id: image, revision: studio.revision(image)).frame(width: 64, height: 46).clipShape(RoundedRectangle(cornerRadius: Ink.chip))
 								VStack(alignment: .leading, spacing: 3) {
 									Text(studio.shots.first { $0.id == image }?.name ?? "image \(image)").font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1)
 									HStack(spacing: 3) {

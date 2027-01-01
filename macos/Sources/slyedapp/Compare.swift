@@ -20,7 +20,7 @@ struct Compare: View {
 						Text("No picture of the page was kept for this comment").font(.system(size: 11)).foregroundStyle(Ink.dim).multilineTextAlignment(.center).padding(8)
 							.frame(width: wide, height: tall).background(Ink.well)
 					} else {
-						Plate(db: studio.store, id: image, full: true).frame(width: wide, height: tall)
+						Plate(db: studio.store, id: image, full: true, revision: studio.revision(image)).frame(width: wide, height: tall)
 					}
 					if let marked, !marked.whole {
 						Rectangle().strokeBorder(marked.tint, lineWidth: marked.tool == "marker" ? 0 : 2)
